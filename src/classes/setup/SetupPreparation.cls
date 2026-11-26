@@ -22,7 +22,8 @@ Option Explicit
 'Prepares a setup workbook for use. Configure binds the workbook and Prepare
 'runs the whole sequence: it registers the dropdown lists, rebuilds the update
 'registry, applies the data validations of the Dictionary, Exports and Analysis
-'tables, and hands Development the sheets to hide and to protect.
+'tables, puts every table column on the text format, and hands Development the
+'sheets to hide and to protect.
 'EnsureDropdowns and ResetUpdatedRegistry run those two steps on their own,
 'Dropdowns answers the dropdown manager and HostWorkbook the workbook.
 '
@@ -45,6 +46,7 @@ Option Explicit
 '- the update registry is dropped and rebuilt in full; see
 '  ResetUpdatedRegistry.
 '- the 56 validations are applied again.
+'- every table column of the workbook is put on the text format
 '- a sheet that already exists keeps its visibility; see
 '  ResolveOrCreateWorksheet.
 '- the hidden and protected sheet lists are handed to Development, which skips
@@ -136,8 +138,9 @@ End Sub
 '@details
 'Runs the complete preparation sequence: registers all dropdown list objects,
 'rebuilds the updated values registry, applies data validations to the
-'Dictionary, Exports, and Analysis tables, seeds the workbook-level flags, then
-'registers hidden and protected sheets via the supplied development manager.
+'Dictionary, Exports, and Analysis tables, puts every table column on the text
+'format, seeds the workbook-level flags, then registers hidden and protected
+'sheets via the supplied development manager.
 '
 'The manager is tested first so a missing one stops the run before any
 'worksheet is written. RibbonDev.EnsureDevelopment answers Nothing on any
@@ -154,6 +157,7 @@ Public Sub Prepare(ByRef manager As Development)
     EnsureDropdowns
     ResetUpdatedRegistry
     ApplyValidationsAndUpdates
+    ApplyTextFormats
     EnsureWorkbookFlags
     EnsureHiddenSheets manager
     EnsureProtectedSheets manager
@@ -314,6 +318,50 @@ Private Sub ApplyValidationsAndUpdates()
     ApplyDictionaryValidations drop
     ApplyExportsValidations drop
     ApplyAnalysisValidations drop
+End Sub
+
+'@label:apply-text-formats
+'@sub-title Put every table column of the setup on the text format
+'@details
+'Excel reads a typed value before it stores it. A column left on the General
+'format turns "1-2" into a date, drops the leading zero of "007", and reads
+'"1,5" as a number on a machine whose decimal mark is a comma. Every column of
+'every ListObject of the workbook goes on the text format here, so the setup
+'holds what the user typed.
+'
+'The walk covers the whole workbook: the four watched sheets, Translations, Dev,
+'__formula, and the registry tables ResetUpdatedRegistry rebuilt on __updated.
+'The step runs after the validations, so every table the preparation itself
+'creates is already on its sheet.
+'
+'A COLUMN THAT HOLDS A FORMULA KEEPS THE FORMAT IT CARRIES
+'-------------------------------------------------------------------------------
+'Four tables own a calculated column: Tab_Choices builds its label from the
+'translated one, Tab_TimeSeries_Analysis and Tab_Graph_TimeSeries call
+'TimeSeriesHeader, and Tab_SpatioTemporal_Analysis calls SpatTempValue. The text
+'format belongs to a column a user types in, so a column whose body holds a
+'formula is skipped and keeps what it has.
+Private Sub ApplyTextFormats()
+    Dim wb As Workbook
+    Dim sh As Worksheet
+    Dim lo As ListObject
+    Dim lc As ListColumn
+    Dim bRng As Range
+
+    Set wb = EnsureWorkbook
+
+    For Each sh In wb.Worksheets
+        For Each lo In sh.ListObjects
+            For Each lc In lo.ListColumns
+                If Not lc.DataBodyRange Is Nothing Then
+                    Set bRng = lc.DataBodyRange
+                    If Not bRng.HasFormula Then
+                        bRng.NumberFormat = "@"
+                    End If
+                End If
+            Next lc
+        Next lo
+    Next sh
 End Sub
 
 '@label:ensure-hidden-sheets

@@ -8,8 +8,9 @@ Option Explicit
 '
 ' @description This module validates that the SetupPreparation class correctly
 '   registers dropdown list objects on the __variables worksheet, initialises
-'   the updated values registry on the __updated worksheet, and applies data
-'   validations to all setup tables (Dictionary, Exports, Analysis). Each test
+'   the updated values registry on the __updated worksheet, applies data
+'   validations to all setup tables (Dictionary, Exports, Analysis), and puts
+'   every table column on the text format. Each test
 '   creates a fresh fixture workbook with the required sheets and ListObjects,
 '   calls Subject.Prepare, then asserts the expected side effects.
 '
@@ -304,6 +305,66 @@ Public Sub TestPrepareAppliesAnalysisValidation()
 
 Fail:
     ReportTestFailure "TestPrepareAppliesAnalysisValidation"
+End Sub
+
+'@sub-title Verify that Prepare puts the table columns on the text format.
+'@details
+'Calls Subject.Prepare, then reads the NumberFormat of one column on the
+'Dictionary table and one on the Exports table. A column left on the General
+'format lets Excel read a typed "1-2" as a date and drop the leading zero of
+'"007", which is what the text format stops.
+'@TestMethod("SetupPreparation")
+Public Sub TestPrepareFormatsTableColumnsAsText()
+    CustomTestSetTitles Assert, "SetupPreparation", "TestPrepareFormatsTableColumnsAsText"
+    On Error GoTo Fail
+
+    Subject.Prepare Manager
+
+    Dim dictionaryTable As ListObject
+    Dim exportsTable As ListObject
+
+    Set dictionaryTable = VariablesSheet.ListObjects("Tab_Dictionary")
+    Set exportsTable = ExportsSheet.ListObjects("Tab_Export")
+
+    Assert.AreEqual "@", CStr(dictionaryTable.ListColumns("sheet type").DataBodyRange.NumberFormat), _
+        "Prepare should put the dictionary columns on the text format"
+    Assert.AreEqual "@", CStr(exportsTable.ListColumns("status").DataBodyRange.NumberFormat), _
+        "Prepare should put the exports columns on the text format"
+    Exit Sub
+
+Fail:
+    ReportTestFailure "TestPrepareFormatsTableColumnsAsText"
+End Sub
+
+'@sub-title Verify that Prepare leaves a column holding a formula on its format.
+'@details
+'A real setup carries four calculated columns, on Tab_Choices,
+'Tab_TimeSeries_Analysis, Tab_Graph_TimeSeries and Tab_SpatioTemporal_Analysis.
+'The test writes a formula into one dictionary column on the General format,
+'runs Prepare, and asserts the column kept General with its formula in place.
+'@TestMethod("SetupPreparation")
+Public Sub TestPrepareKeepsFormulaColumnFormat()
+    CustomTestSetTitles Assert, "SetupPreparation", "TestPrepareKeepsFormulaColumnFormat"
+    On Error GoTo Fail
+
+    Dim lo As ListObject
+    Dim bodyRange As Range
+
+    Set lo = VariablesSheet.ListObjects("Tab_Dictionary")
+    Set bodyRange = lo.ListColumns("unique").DataBodyRange
+    bodyRange.NumberFormat = "General"
+    bodyRange.Formula = "=1+1"
+
+    Subject.Prepare Manager
+
+    Assert.AreEqual "General", CStr(bodyRange.NumberFormat), _
+        "Prepare should leave a column holding a formula on its own format"
+    Assert.IsTrue bodyRange.Cells(1, 1).HasFormula, _
+        "The formula of the column should survive Prepare"
+    Exit Sub
+
+Fail:
+    ReportTestFailure "TestPrepareKeepsFormulaColumnFormat"
 End Sub
 
 '@sub-title Verify that Prepare rejects a missing manager before it writes anything.
