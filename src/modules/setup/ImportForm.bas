@@ -22,7 +22,7 @@ Private Sub LoadButton_Click()
     'Load a new setup
    Dim filePath As String
 
-   filePath = SetupHelpers.SelectSetupImportPath("*.xlsb")
+   filePath = SetupHelpers.SelectSetupImportPath("*.xlsx;*.xlsb;*.xlsm")
    If LenB(filePath) <> 0 Then [Imports].LabPath.Caption = "Path: " & filePath
 End Sub
 

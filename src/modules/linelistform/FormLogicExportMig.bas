@@ -147,7 +147,7 @@ Private Sub PromptOtherLinelistPath()
     If Not Me.CHK_OtherLinelist.Value Then Exit Sub
 
     Set io = OSFiles.Create()
-    io.LoadFile "*.xlsb"
+    io.LoadFile "*.xlsb;*.xlsm"
     If Not io.HasValidFile Then Exit Sub
 
     If LCase$(io.File()) = LCase$(ThisWorkbook.FullName) Then

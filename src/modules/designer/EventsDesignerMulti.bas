@@ -118,7 +118,7 @@ Private Const RESULT_BUILT As String = "OK"
 
 'The ribbon file of the run. The filter is the shape of a template
 'workbook, the same one the Main worksheet's template button uses.
-Private Const TEMPLATE_FILTER As String = "*.xlsb"
+Private Const TEMPLATE_FILTER As String = "*.xlsb;*.xlsm"
 Private Const MSG_RIBBON_ASK As String = _
     "Pick the ribbon file the generated linelists are built with."
 Private Const MSG_RIBBON_GONE As String = _
@@ -192,7 +192,7 @@ Public Sub clickFolderMulti(ByRef ribbonControl As IRibbonControl)
 
     Select Case LCase$(colName)
     Case LCase$(COL_SETUPS)
-        io.LoadFiles "*.xlsb;*.xlsx"
+        io.LoadFiles "*.xlsx;*.xlsb;*.xlsm"
         If Not io.HasValidFiles() Then Exit Sub
     Case LCase$(COL_GEOBASES)
         io.LoadFiles "*.xlsx"
@@ -440,7 +440,7 @@ Public Sub clickImpMulti(ByRef ribbonControl As IRibbonControl)
 
     'Show file picker before entering busy state
     Set io = OSFiles.Create()
-    io.LoadFile "*.xlsb;*.xlsx"
+    io.LoadFile "*.xlsx;*.xlsb;*.xlsm"
     If Not io.HasValidFile() Then Exit Sub
 
     On Error GoTo Cleanup

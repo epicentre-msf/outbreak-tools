@@ -360,7 +360,7 @@ Public Sub clickLoadFileDic()
 
     'Show the file dialog before entering busy state (dialog needs UI)
     Set io = OSFiles.Create()
-    io.LoadFile "*.xlsb;*.xlsx"
+    io.LoadFile "*.xlsx;*.xlsb;*.xlsm"
 
     If Not io.HasValidFile() Then Exit Sub
 
@@ -506,7 +506,7 @@ Public Sub clickLoadTemplate()
 
     'Show the file dialog before entering busy state
     Set io = OSFiles.Create()
-    io.LoadFile "*.xlsb"
+    io.LoadFile "*.xlsb;*.xlsm"
 
     If Not io.HasValidFile() Then Exit Sub
 

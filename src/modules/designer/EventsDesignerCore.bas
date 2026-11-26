@@ -256,7 +256,7 @@ Public Sub clickOpen(ByRef ribbonControl As IRibbonControl)
     Dim io As OSFiles
 
     Set io = OSFiles.Create()
-    io.LoadFile "*.xlsb"
+    io.LoadFile "*.xlsb;*.xlsm"
     If Not io.HasValidFile() Then Exit Sub
 
     On Error GoTo ErrorManage
