@@ -25,7 +25,7 @@ The most important thing to know is that you should update the analyses before l
 
 3) Hit the "Refresh button" in the [OutbreakTools menu](../reference/ribbons_linelist.qmd#sec-refresh), which will update all the data used by all the sheets.
 
-![Refresh button in the OBT menu](../getting_started/images/img-008-refresh-button.png){fig-align="center"}
+![Refresh button in the OBT menu](../getting_started/images/img-001-refresh_button.png){fig-align="center"}
 
 ::: {#imp-filters .callout-important}
 If you **filter data** in the main patient sheet, it will be reflected in the analyses sheets *after you refresh* (a red warning will appear to remind you).
