@@ -41,7 +41,7 @@ The setup file contains the following sheets:
 
 The **setup file** has a dedicated OutbreakTools section in the top option ribbon from Excel:
 
-![OutbreakTools tab in the **setup file**](../images/img-003-ribbon-setup.png){#fig-setup-ribbon fig-align="center"}
+![OutbreakTools tab in the **setup file**](../images/img-setup-ribbon.png){#fig-setup-ribbon fig-align="center"}
 
 Go to the [reference](../reference/ribbons_setup.qmd) to know more about the ribbon buttons.
 
@@ -57,7 +57,7 @@ When the **setup file** is ready (or at least a first draft is), you load it int
 
 The **designer file** also has a dedicated OutbreakTools section in the top option ribbon from Excel:
 
-![OutbreakTools tab in the **setup file**](../images/img-003-ribbon-designer.png){#fig-setup-ribbon fig-align="center"}
+![OutbreakTools tab in the **designer file**](../reference/images/img-005-designer-ribbon.png){fig-align="center"}
 
 ## Linelist
 
@@ -69,4 +69,4 @@ The linelists created from a compiled **setup file** will contain several sheets
 
 In addition to that, the OBT linelists also have a dedicated **OutbreakTools ribbon** in addition to the other excel options in the top ribbon.
 
-![OutbreakTools ribbon in the created linelist files](../images/img-002-ribbon-linelist.png){fig-align="center"}
+![OutbreakTools ribbon in the created linelist files](../images/img-001-ribbon-linelist.png){fig-align="center"}
