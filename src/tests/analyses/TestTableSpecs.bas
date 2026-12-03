@@ -1605,8 +1605,8 @@ End Sub
 '@sub-title Verify TotalRequested tracks what the user wrote.
 '@details
 'A time series row can carry a total the user never asked for, because
-'percentage needs one as its denominator. TotalRequested is what tells the
-'rendering layer whether to show it.
+'percentage needs one as its denominator. TotalRequested is what tells that
+'total from one the user asked for.
 '@TestMethod("TableSpecs")
 Public Sub TestTotalRequestedTracksTheUserChoice()
     CustomTestSetTitles Assert, "TableSpecs", "TestTotalRequestedTracksTheUserChoice"

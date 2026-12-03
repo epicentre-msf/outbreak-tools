@@ -52,7 +52,7 @@ Option Explicit
 'one owner, so the ResetCaches every import already runs refreshes every reader.
 'TestTheHeldGeoManagerKeepsItsLevelLabels states the hazard and
 'TestResetCachesRereadsTheLevelLabels is the regression test.
-'@depends EventLinelist, CustomTest, HiddenNames, LLTranslation, TranslationObject, LLLog, LLGeo, GeoTestFixture, Messenger
+'@depends EventLinelist, CustomTest, HiddenNames, LLTranslation, TranslationObject, LLLog, LLGeo, GeoTestFixture, Messenger, Passwords, PasswordsTestFixture
 
 Private Assert As CustomTest
 Private FixtureWkb As Workbook
@@ -1026,6 +1026,54 @@ Public Sub TestOpeningTheWorkbookParksThePointerOnTheArrow()
 TestFail:
     RestoreAfterOpen heldCalculation
     CustomTestLogFailure Assert, "TestOpeningTheWorkbookParksThePointerOnTheArrow", _
+                         Err.Number, Err.Description
+End Sub
+
+'@sub-title Opening the workbook puts every listed sheet back on "protected for the user alone".
+'@details
+'Passwords protects with UserInterfaceOnly, which is what lets this code read
+'and write a protected sheet, and Excel drops that flag when a file closes. A
+'reopened linelist then refused its own code: FilteredData asked a data entry
+'sheet for its visible rows, the refusal was read as "no row is visible", and
+'the analyses were emptied on their first update. The fixture stands in for the
+'reopened file by protecting the sheet a second time with the flag turned off,
+'which is the state Excel loads it in. The argument is written out as False:
+'left out, Protect keeps the flag the session already holds.
+'@TestMethod("EventLinelist")
+Public Sub TestOpeningTheWorkbookProtectsForTheUserAlone()
+    CustomTestSetTitles Assert, TESTMODULE, "TestOpeningTheWorkbookProtectsForTheUserAlone"
+    On Error GoTo TestFail
+
+    Dim sut As EventLinelist
+    Dim pass As Passwords
+    Dim dataWksh As Worksheet
+    Dim heldCalculation As Long
+
+    heldCalculation = Application.Calculation
+
+    Set dataWksh = FixtureWkb.Worksheets(1)
+    PreparePasswordsFixture "__pass", FixtureWkb
+    Set pass = Passwords.Create(FixtureWkb.Worksheets("__pass"))
+
+    'Listed in the protection table, then left the way a reopened file has it.
+    pass.Protect dataWksh
+    dataWksh.Unprotect pass.Value("debuggingpassword")
+    dataWksh.Protect Password:=pass.Value("debuggingpassword"), UserInterfaceOnly:=False
+    Assert.IsFalse dataWksh.ProtectionMode, _
+                   "Before the open the sheet is protected against this code too"
+
+    Set sut = EventLinelist.Create(FixtureWkb)
+    sut.OnWorkbookOpen
+
+    Assert.IsTrue dataWksh.ProtectContents, "The open leaves the sheet protected"
+    Assert.IsTrue dataWksh.ProtectionMode, _
+                  "The open protects it for the user alone, so this code reads it again"
+
+    RestoreAfterOpen heldCalculation
+    Exit Sub
+TestFail:
+    RestoreAfterOpen heldCalculation
+    CustomTestLogFailure Assert, "TestOpeningTheWorkbookProtectsForTheUserAlone", _
                          Err.Number, Err.Description
 End Sub
 

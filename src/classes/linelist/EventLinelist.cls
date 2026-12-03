@@ -203,6 +203,19 @@ End Sub
 'it puts the protection matrix back, re-locks the workbook structure and clears
 'the flag. It returns untouched when the flag is off, so a linelist that was
 'never in debug mode pays one read for it.
+'
+'THE MATRIX IS PUT BACK ON EVERY OPEN
+'-------------------------------------------------------------------------------
+'Passwords protects a sheet for the user alone, which is what lets this code
+'read and write it without unprotecting. Excel drops that flag when a file
+'closes, so a reopened linelist held its sheets shut against its own code as
+'much as against the user. A handler that unprotects and protects around its
+'work puts the flag back on its sheet as it goes, and nothing did it for the
+'others. FilteredData asks a data entry sheet for its visible rows with no such
+'bracket: Excel refused, the refusal was read as "no row is visible", and the
+'analyses of a reopened linelist were emptied the first time they were updated.
+'So the matrix is applied on its own after LeaveDebugMode, which is what
+'EventSetup.OnWorkbookOpen does for the same reason.
 '@export
 Public Sub OnWorkbookOpen()
     Dim pass As Passwords
@@ -214,6 +227,7 @@ Public Sub OnWorkbookOpen()
     If Not (pass Is Nothing) Then
         On Error Resume Next
         pass.LeaveDebugMode this.hostBook
+        pass.ApplyProtectionMatrix this.hostBook
         On Error GoTo 0
     End If
 

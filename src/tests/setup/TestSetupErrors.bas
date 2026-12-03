@@ -577,6 +577,53 @@ Fail:
 End Sub
 
 '@TestMethod("SetupErrors")
+'A percentage divides by the total, so the build writes the Total column of a
+'time series table whose "Add total" says no, and leaves it visible. The check
+'says so ahead of the build, and has nothing to say once the total is asked
+'for. The fixture table stops at "series id", so the three columns the rule
+'reads are added here, and the two rows differ by "Add total" alone.
+Public Sub TestAPercentageWithoutATotalIsWarned()
+    CustomTestSetTitles Assert, "SetupErrors", "TestAPercentageWithoutATotalIsWarned"
+    On Error GoTo Fail
+
+    Dim hostBook As Workbook
+    Dim checker As SetupErrors
+    Dim results As BetterArray
+    Dim seriesTable As ListObject
+
+    Set hostBook = PrepareSetupWorkbook()
+    Set seriesTable = hostBook.Worksheets(ANALYSIS_SHEET).ListObjects("Tab_TimeSeries_Analysis")
+
+    seriesTable.ListColumns.Add.Name = "Group by variable (column)"
+    seriesTable.ListColumns.Add.Name = "Add percentage"
+    seriesTable.ListColumns.Add.Name = "Add total"
+    seriesTable.ListColumns("Group by variable (column)").DataBodyRange.Value = "choi_v1"
+    seriesTable.ListColumns("Add percentage").DataBodyRange.Value = "row"
+    seriesTable.ListColumns("Add total").DataBodyRange.Cells(1, 1).Value = "no"
+    seriesTable.ListColumns("Add total").DataBodyRange.Cells(2, 1).Value = "yes"
+
+    Set checker = SetupErrors.Create(hostBook)
+    checker.Run
+    Set results = checker.Checkings
+
+    Assert.IsTrue CheckingsContain(results, "line " & seriesTable.ListRows(1).Range.Row & _
+                                            "--The percentage of this table needs a total"), _
+                  "A percentage with ""Add total"" at no should be warned about."
+    Assert.IsFalse CheckingsContain(results, "line " & seriesTable.ListRows(2).Range.Row & _
+                                             "--The percentage of this table needs a total"), _
+                   "A table that asks for its total should be left alone."
+
+Cleanup:
+    Set checker = Nothing
+    DeleteWorkbook hostBook
+    Exit Sub
+
+Fail:
+    CustomTestLogFailure Assert, "TestAPercentageWithoutATotalIsWarned", Err.Number, Err.Description
+    Resume Cleanup
+End Sub
+
+'@TestMethod("SetupErrors")
 'Covers the whole reporting path, which no assertion reached before: Run has to
 'leave the findings on the __checkRep worksheet.
 Public Sub TestRunPublishesTheReportSheet()
