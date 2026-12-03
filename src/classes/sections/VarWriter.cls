@@ -18,9 +18,7 @@ Option Explicit
 '@section Enumerations
 '===============================================================================
 '@description
-'Sheet layers a variable is written to. The enum lives in this class, so any
-'class that depends on VarWriter resolves it. `test-registry.yml` records the
-'same move under `folder: sections`.
+'Sheet layers a variable is written to.
 Public Enum VarWriterLayer
     VarWriterLayerHList = 1
     VarWriterLayerVList = 2
@@ -29,32 +27,20 @@ End Enum
 
 '@class VarWriter
 '@description
-'Writes a single dictionary variable onto one or more linelist worksheets. On
-'an HList layer the writer targets the main sheet, a printed companion and a
-'CRF companion; on a VList layer it writes the main sheet alone. Each call to
-'WriteVariable applies the label text, the number format, the formula, the
-'dropdown choices, the data validation and the conditional formatting to the
-'cell range it resolves. ValueOf reads one dictionary column of the variable in
-'hand, and entries filed along the way leave through HasCheckings and
-'CheckingValues.
+'Writes one dictionary variable onto the worksheets of a data entry. An
+'HList writer reaches the main sheet, the printed companion and the CRF
+'companion. On a VList there is only the main sheet. WriteVariable puts the
+'label, the number format, the formula, the choices, the validation and the
+'conditional formatting on the cell it resolves.
 '
 'ONE WRITER PER SHEET
 '-------------------------------------------------------------------------------
-'The writer is built once per data entry sheet and used for every variable of
-'that sheet. `SectionBuilder.Build` owns it. What the class holds -- the
-'dictionary block, the column map, the hidden name store, the design format and
-'the translated messages -- covers a whole sheet, and the table anchor is set
-'on the first variable the writer is handed.
+'`SectionBuilder.Build` builds one writer per data entry sheet and hands it
+'every variable of that sheet. The dictionary block, the column map, the hidden
+'name store, the design format and the translated messages all cover the whole
+'sheet, and the table anchor lands on the first variable handed over.
 '
-'HOW A DICTIONARY VALUE IS READ
-'-------------------------------------------------------------------------------
-'The dictionary data block and its header row are read once, as two worksheet
-'crossings, and every `ValueOf` after that answers from memory. A column added
-'to the dictionary after the map was built is picked up on the first miss, the
-'same way `LLVariables.ResolveColumnIndex` re-reads its header snapshot.
-'A variable name is matched without regard to case here. `LLdictionary.Prepare`
-'makes the names unique, so a name that differs only by case is a fault in the
-'sheet.
+
 '@depends LinelistSpecs, LLdictionary, LLVariables, LLSheets, LLFormat,
 'TranslationObject, FormulaData, Formulas, DropdownLists, LLGeo, HiddenNames,
 'Checking, BetterArray, DataSheet
@@ -62,7 +48,7 @@ End Enum
 
 
 Private Type TVarWriter
-    layer As Byte
+    layer As Long
     specs As LinelistSpecs
     wksh As Worksheet
     hn As HiddenNames
@@ -104,47 +90,43 @@ Private Const CLASS_NAME As String = "VarWriter"
 Private Const HLIST_START_ROW As Long = 8
 Private Const VLIST_START_COL As Long = 5
 
-'Column index the first variable of a sheet carries when the dictionary is
-'numbered as `LLdictionary.Prepare` leaves it. It is the fallback for the table
-'anchor; the first variable the writer is handed is the primary rule.
 'What an automatic list adds to the name of the variable it collects from, so
-'its table never lands on the one that variable already owns. An origin very
-'often has a choice list of its own, and the two used to share a single table:
-'the first rebuild of the automatic list then replaced the setup choices with
-'whatever had been typed in the column. EventLinelist carries the same suffix
-'and rebuilds the table under this name.
+'its table never lands on the one that variable already owns. An origin often
+'carries a choice list too, and the two used to share one table: the first
+'rebuild of the automatic list then wrote whatever had been typed in the column
+'over the setup choices. EventLinelist rebuilds the table under this name.
 Private Const LISTAUTO_SUFFIX As String = "_lauto"
 
+'Column index the first variable of a sheet carries once `LLdictionary.Prepare`
+'has numbered it. The anchor falls back on these. The first variable the writer
+'is handed decides it.
 Private Const HLIST_ANCHOR_INDEX As Long = 1
 Private Const VLIST_ANCHOR_INDEX As Long = 4
 
-'Checking support
+'The problems of the sheet
 Private internalChecks As Checking
 
-'The milestone record of the sheet: one entry per variable written. It is
-'held apart from internalChecks because the two travel to different places.
-'internalChecks carries the problems and reaches the __check worksheet;
-'this one reaches the run log's in-memory record and the text file alone.
+'One entry per variable written. It is kept apart from internalChecks because
+'the two travel elsewhere: the problems reach the __check worksheet, the
+'milestones reach the run log record and the text file.
 Private milestoneChecks As Checking
 
 '@section Instantiation
 '===============================================================================
 
 '@label:create
-'@sub-title Create a new VarWriter for the given layer and dependencies
+'@sub-title Build a writer for one layer and one sheet
 '@details
-'Factory method that instantiates and configures a VarWriter. The caller
-'must supply a valid LinelistSpecs and target Worksheet at minimum.
-'Optional parameters allow attaching printed and CRF companion worksheets
-'(used only for HList layers) and dropdown list managers.
-'@param layer Byte. VarWriterLayer enum value (HList=1, VList=2). Use Byte for macOS compatibility.
-'@param specs LinelistSpecs. The linelist specifications object providing dictionary, format, translations, etc.
-'@param wksh Worksheet. The target main worksheet.
-'@param printWksh Optional Worksheet. Printed companion worksheet (HList only). Defaults to Nothing.
-'@param crfWksh Optional Worksheet. CRF companion worksheet (HList only). Defaults to Nothing.
-'@param dropdownObj Optional DropdownLists. Dropdown lists manager. Defaults to Nothing.
-'@param customDropdownObj Optional DropdownLists. Custom dropdown lists manager (for choice_custom). Defaults to Nothing.
-'@return VarWriter. A fully initialised writer bound to the given layer and worksheets.
+'The specs and the main worksheet are required. The companions and the two
+'dropdown managers are optional, and only an HList writer uses the companions.
+'@param layer Byte. VarWriterLayer member. Byte so the call passes on macOS.
+'@param specs LinelistSpecs. Dictionary, format, translations and the rest.
+'@param wksh Worksheet. The main worksheet.
+'@param printWksh Optional Worksheet. The printed companion, HList only.
+'@param crfWksh Optional Worksheet. The CRF companion, HList only.
+'@param dropdownObj Optional DropdownLists. The dropdown manager.
+'@param customDropdownObj Optional DropdownLists. The manager for choice_custom.
+'@return VarWriter. The writer, sealed against further setup writes.
 '@throws ProjectError.ObjectNotInitialized When specs or wksh is Nothing.
 '@throws ProjectError.InvalidArgument When layer names neither VarWriterLayer member.
 '@export
@@ -187,15 +169,15 @@ Public Sub Seal()
 End Sub
 
 '@label:guard-not-sealed
-'@sub-title Guard a setup-only setter against post-seal writes
-'@param propName String. The property name for the error message.
+'@sub-title Stop a setup-only setter once the writer is sealed
+'@param propName String. The name to put in the error.
 Private Sub GuardNotSealed(ByVal propName As String)
     If this.sealed Then _
         ThrowError ProjectError.SomethingWentWrong, propName & " is set at creation only"
 End Sub
 
 '@section Internal Setters
-'@description Properties used by the factory only during instantiation.
+'@description The factory writes these at creation. Nothing else writes them.
 '===============================================================================
 
 '@label:internal-specs
@@ -215,7 +197,7 @@ End Property
 
 '@label:internal-layer
 '@prop-title Assign the writer layer (HList or VList)
-Public Property Let InternalLayer(ByVal layer As Byte)
+Public Property Let InternalLayer(ByVal layer As Long)
     GuardNotSealed "InternalLayer"
     this.layer = layer
 End Property
@@ -250,9 +232,8 @@ End Property
 
 '@section Cached Accessors
 '@description
-'Every collaborator the writer uses is resolved once and held. Each of these is
-'reached several times per variable, so a pass-through to `this.specs` on every
-'use was paid a few hundred times per sheet.
+'Each collaborator is resolved once and held. A pass-through to `this.specs` on
+'every use was paid a few hundred times per sheet.
 '===============================================================================
 
 '@label:dictionary
@@ -268,10 +249,9 @@ End Property
 '@label:variables
 '@prop-title Return the cached variables helper
 '@details
-'Kept for `Contains`, which the two conditional formatting routines ask for a
-'variable that is not the one being written. Reading a column of the CURRENT
-'variable goes through `ValueOf`, which answers from the cached dictionary
-'block.
+'Kept for `Contains`, which the two conditional formatting routines call about
+'a variable other than the one in hand. A column of the current variable goes
+'through `ValueOf`.
 '@return LLVariables. The variables helper object.
 Private Property Get Variables() As LLVariables
     If this.cachedVars Is Nothing Then
@@ -283,8 +263,8 @@ End Property
 '@label:sheets-object
 '@prop-title Return the cached sheets helper
 '@details
-'Provides VariableAddress and SheetInfo lookups used when building
-'conditional-formatting formulas and resolving table anchors.
+'Asked for the VariableAddress lookups the conditional formatting formulas
+'are built from.
 '@return LLSheets. The sheets helper object.
 Private Property Get SheetsObject() As LLSheets
     If this.cachedSheets Is Nothing Then
@@ -296,8 +276,7 @@ End Property
 '@label:design-format
 '@prop-title Return the design format object from specs
 '@details
-'`AddLabel`, `AddFormula`, `AddChoices`, `AddCRFLabel`, `AddCRFType` and
-'`AddCRFChoices` each ask for it, so it is resolved once per writer.
+'Six routines here ask for it, so it is resolved once per writer.
 '@return LLFormat. The design format provider.
 Private Property Get DesignFormat() As LLFormat
     If this.cachedFormat Is Nothing Then
@@ -319,7 +298,7 @@ End Property
 '@label:formula-data-obj
 '@prop-title Return the formula data object from specs
 '@details
-'Provides the lookup tables and metadata needed by the Formulas parser.
+'The lookup tables the Formulas parser reads.
 '@return FormulaData. The formula data provider.
 Private Property Get FormulaDataObj() As FormulaData
     If this.cachedFormulaData Is Nothing Then
@@ -331,9 +310,8 @@ End Property
 '@label:ensure-messages
 '@sub-title Read the three translated label messages once
 '@details
-'`MSG_Calculated`, `MSG_Mandatory` and `MSG_CustomChoice` are constant for a
-'whole build, and `AddLabel` used to fetch all three per variable and twice per
-'HList variable.
+'The three are constant for a whole build. `AddLabel` used to fetch all three
+'per variable, twice over on an HList.
 Private Sub EnsureMessages()
     Dim transObj As TranslationObject
 
@@ -349,16 +327,14 @@ End Sub
 '@section Dictionary Row Cache
 '===============================================================================
 '@description
-'The dictionary block and its header row are read once per writer. Every
-'`ValueOf` after that is an array read.
+'Read once per writer. Every `ValueOf` after that is an array read.
 
 '@label:ensure-data-map
 '@sub-title Read the dictionary block and build the two lookups
 '@details
-'Two crossings: the data block and the header row. From them come a header to
-'column-offset map and a variable name to row-offset map. Both keep the first
-'entry when a name repeats, which is the rule `LLVariables.HeaderColumn` and
-'`LLVariables.RowIndex` already apply.
+'Two crossings, the data block and the header row, give a header-to-column map
+'and a name-to-row map. A repeated name keeps its first entry, the rule
+'`LLVariables.HeaderColumn` and `LLVariables.RowIndex` already follow.
 Private Sub EnsureDataMap()
     If this.dataMapLoaded Then Exit Sub
     RebuildDataMap
@@ -367,8 +343,8 @@ End Sub
 '@label:rebuild-data-map
 '@sub-title Read the dictionary block again
 '@details
-'Called on the first use and again whenever a column name misses, which is how
-'a column added to the dictionary after the writer was built resolves.
+'Called on first use, and again on a column miss, which is how a column the
+'dictionary gained after the writer was built resolves.
 Private Sub RebuildDataMap()
     Dim dataSh As DataSheet
     Dim headerValues As Variant
@@ -389,9 +365,8 @@ Private Sub RebuildDataMap()
         For counter = LBound(headerValues) To UBound(headerValues)
             headerText = CellText(headerValues(counter))
             If LenB(headerText) > 0 Then
-                'A repeated header keeps its leftmost column. Collection.Add is
-                'the only statement under this guard and a duplicate key is the
-                'only error it can raise here.
+                'A repeated header keeps its leftmost column. The duplicate key
+                'is the only error Collection.Add can raise here.
                 On Error Resume Next
                     this.columnOffsets.Add counter, headerText
                 On Error GoTo 0
@@ -421,11 +396,11 @@ End Sub
 '@label:dictionary-grew-a-column
 '@sub-title Test whether the dictionary is wider than the map was built from
 '@details
-'One property read against a whole block read. `AddLabel` asks for `list auto`
-'on every variable, and a dictionary that has not been through
-'`LinelistSpecs.Prepare` carries no such column, so a rebuild on every miss made
-'each variable pay for a full re-read of the dictionary and two lookup rebuilds
-'for an answer that was always empty.
+'One property read where a rebuild reads the whole block. `AddLabel` asks every
+'variable for `list auto`, and a dictionary that has not been through
+'`LinelistSpecs.Prepare` carries no such column, so rebuilding on every miss
+'bought a full re-read and two lookup rebuilds for an answer that was always
+'empty.
 '@return Boolean. True when the header row is wider than it was.
 Private Function DictionaryGrewAColumn() As Boolean
     Dim dataSh As DataSheet
@@ -440,9 +415,9 @@ End Function
 '@label:column-offset
 '@sub-title Offset of a dictionary column inside a data row
 '@details
-'Whole string, without regard to case, which is what `LLVariables.HeaderColumn`
-'answers. A Collection raises on a key it does not hold, and that is how a miss
-'is read.
+'Whole string, case ignored, the way `LLVariables.HeaderColumn` matches. A
+'Collection raises on a key it does not hold, and the raise is how a miss is
+'read.
 '@param colName String. The dictionary column header.
 '@return Long. The 1-based offset, or 0 when the column is absent.
 Private Function ColumnOffset(ByVal colName As String) As Long
@@ -545,9 +520,8 @@ End Function
 '@label:cell-text
 '@sub-title Read one cell value as text
 '@details
-'A dictionary cell can hold an error value or a Null, and `CStr` raises on
-'both. Every read of the cached block goes through here, the same way every
-'read in `LLVariables` goes through its own copy.
+'A dictionary cell can hold an error or a Null, and `CStr` raises on both.
+'Every read of the cached block goes through here.
 '@param cellValue Variant. The raw cell value.
 '@return String. The text, or an empty string when there is none.
 Private Function CellText(ByVal cellValue As Variant) As String
@@ -563,10 +537,9 @@ End Function
 '@label:value-of
 '@prop-title Read a dictionary column value for the current variable
 '@details
-'The class's read hook, and the way every other method retrieves variable
-'metadata such as labels, types, formats and control information. An unknown
-'column and an unknown variable both answer an empty string, which is what
-'`LLVariables.Value` answers for the same two cases.
+'Every other method reads its labels, types, formats and control values
+'through here. An unknown column and an unknown variable both answer an empty
+'string, which is what `LLVariables.Value` answers.
 '@param colName String. The dictionary column name to look up.
 '@return String. The column value for the current variable.
 Public Property Get ValueOf(ByVal colName As String) As String
@@ -580,10 +553,10 @@ Public Property Get ValueOf(ByVal colName As String) As String
     offset = ColumnOffset(colName)
 
     If offset = 0 Then
-        'A column the dictionary gained after the map was built, which is what
-        'LinelistSpecs.AddListAuto does. The header row is measured first,
-        'because a name the dictionary has never carried is asked for once per
-        'variable and re-reading the whole block for it would be paid every time.
+        'A column the dictionary gained after the map was built, as
+        'LinelistSpecs.AddListAuto does. The width is measured first: a name the
+        'dictionary never carried is asked for once per variable, and re-reading
+        'the block for it would be paid every time.
         If Not DictionaryGrewAColumn() Then Exit Property
 
         RebuildDataMap
@@ -602,9 +575,8 @@ End Property
 '@sub-title Read a dictionary column value as a whole number
 '@details
 '`column index` and `crf index` were read with a bare `CLng(ValueOf(...))` at
-'eight sites, guarded at three of them and unguarded at the rest. This is the
-'one rule: a value that is empty or is not a number answers 0, and every caller
-'tests for 0.
+'eight sites, guarded at three. One rule holds now: empty or non-numeric
+'answers 0, and every caller tests for 0.
 '@param colName String. The dictionary column name to look up.
 '@return Long. The stored number, or 0.
 Private Function NumberOf(ByVal colName As String) As Long
@@ -623,10 +595,9 @@ End Function
 '@label:var-range
 '@prop-title Resolve the main cell range for the current variable
 '@details
-'Computes the target cell from the column index dictionary value and the
-'layer-specific start position. For HList the cell is in a column at
-'HLIST_START_ROW + 1; for VList it is in a row at VLIST_START_COL. The
-'result is cached until WriteVariable resets it for the next variable.
+'The `column index` of the variable against the start position of the layer. An
+'HList cell sits on row HLIST_START_ROW + 1, a VList cell in column
+'VLIST_START_COL. The range is held until WriteVariable clears it.
 '@return Range. The main cell range, or Nothing when the index is missing.
 Private Property Get VarRange() As Range
     If this.cachedRange Is Nothing Then
@@ -647,9 +618,8 @@ End Property
 '@label:var-print-range
 '@prop-title Resolve the printed companion cell range (HList only)
 '@details
-'Returns the cell on the printed companion worksheet that corresponds to
-'the current variable. Uses the same column index as VarRange but targets
-'the printWksh. Returns Nothing when no printed worksheet is attached.
+'The same column index as VarRange, on the printed companion. Nothing when no
+'printed sheet is attached.
 '@return Range. The printed companion cell range, or Nothing.
 Private Property Get VarPrintRange() As Range
     If this.cachedPrintRange Is Nothing Then
@@ -666,9 +636,8 @@ End Property
 '@label:var-crf-range
 '@prop-title Resolve the CRF companion cell range (HList only)
 '@details
-'Returns the cell on the CRF companion worksheet at the row specified by
-'the "crf index" dictionary value. Returns Nothing when no CRF worksheet
-'is attached or when the crf index is zero or missing.
+'Column 1 of the CRF companion, on the row `crf index` names. Nothing when no
+'CRF sheet is attached or the index is missing.
 '@return Range. The CRF companion cell range, or Nothing.
 Private Property Get VarCRFRange() As Range
     If this.cachedCRFRange Is Nothing Then
@@ -690,18 +659,15 @@ End Property
 '@label:write-variable
 '@sub-title Write one variable to the target worksheet(s)
 '@details
-'Main public method called once per variable. It stores the variable name,
-'resets the cached row and cell ranges, then dispatches to WriteMainSheet. For
-'HList layers it additionally dispatches to WritePrintSheet and WriteCRFSheet
-'for the companion worksheets. A variable the dictionary gives no column index
-'is skipped and filed through Checking, because the cell it would be written to
-'cannot be resolved.
+'Called once per variable. The name is stored, the row and the range caches are
+'cleared, and the main sheet is written. An HList writer then writes the two
+'companions. A variable the dictionary gives no column index is filed through
+'Checking and skipped, since there is no cell to write it to.
 '@param varName String. The variable name as it appears in the dictionary.
 '@export
 Public Sub WriteVariable(ByVal varName As String)
     this.varName = varName
 
-    ' Reset the cached row and cell ranges for the new variable
     this.rowLoaded = False
     Set this.cachedRange = Nothing
     Set this.cachedPrintRange = Nothing
@@ -713,16 +679,14 @@ Public Sub WriteVariable(ByVal varName As String)
         Exit Sub
     End If
 
-    ' Write to main sheet
     WriteMainSheet
 
-    ' HList: also write to printed and CRF companions
     If this.layer = VarWriterLayerHList Then
         WritePrintSheet
         WriteCRFSheet
     End If
 
-    ' The variable is on the sheet, so the milestone is true
+    'The variable is on the sheet, so the milestone holds
     LogMilestone
     this.variablesWritten = this.variablesWritten + 1
 End Sub
@@ -733,11 +697,9 @@ End Sub
 '@label:write-main-sheet
 '@sub-title Dispatch all writing steps for the main worksheet
 '@details
-'Orchestrates the sequence of writing operations on the main worksheet:
-'label, formula, type formatting, choices, validation, and conditional
-'formatting. The exact set of conditional formatting steps depends on
-'the active layer (HList applies geo, standard, and unique formatting;
-'VList applies standard formatting only).
+'Label, formula, number format, choices, validation, then the conditional
+'formatting the layer calls for: geo, standard and unique on an HList,
+'standard alone on a VList.
 Private Sub WriteMainSheet()
     AddLabel
     AddFormula
@@ -748,14 +710,11 @@ Private Sub WriteMainSheet()
     AddValidation
     On Error GoTo 0
 
-    'Every conditional formatting step is suppressed the same way. Neither
-    'WriteVariable nor this routine carries a handler, and SectionBuilder runs
-    'the whole sheet under On Error GoTo BuildFailed, so a raise here used to
-    'abandon the entire data entry sheet over the formatting of one variable.
-    'The two below the geo one were left open, which also meant a raise in the
-    'first of them skipped the second. What each step could not do it files
-    'through Checking.
-    ' HList-specific conditional formatting
+    'Each conditional formatting step gets its own suppression. Nothing here
+    'carries a handler and SectionBuilder runs the sheet under On Error GoTo
+    'BuildFailed, so one raise used to abandon the whole data entry sheet over
+    'the formatting of a single variable. What a step cannot do it files through
+    'Checking.
     If this.layer = VarWriterLayerHList Then
 
         On Error Resume Next
@@ -771,7 +730,6 @@ Private Sub WriteMainSheet()
         On Error GoTo 0
     End If
 
-    ' VList also has conditional formatting
     If this.layer = VarWriterLayerVList Then
         On Error Resume Next
         AddConditionalFormatting
@@ -782,9 +740,8 @@ End Sub
 '@label:write-print-sheet
 '@sub-title Write variable label to the printed companion sheet (HList only)
 '@details
-'Delegates to AddLabel with usePrinted=True so that the label is written
-'to the printed companion worksheet instead of the main sheet. Exits
-'silently when no printed worksheet is attached.
+'AddLabel with usePrinted, which sends the label to the companion. A writer
+'with no printed sheet does nothing.
 Private Sub WritePrintSheet()
     If this.printWksh Is Nothing Then Exit Sub
     AddLabel usePrinted:=True
@@ -793,9 +750,8 @@ End Sub
 '@label:write-crf-sheet
 '@sub-title Write variable data to the CRF companion sheet (HList only)
 '@details
-'Resolves the CRF cell range and delegates to AddCRFLabel, AddCRFType,
-'and AddCRFChoices. Exits silently when no CRF worksheet is attached or
-'when the variable has no CRF index.
+'The CRF cell, then the label, the type and the choices on it. Nothing happens
+'with no CRF sheet, or with no `crf index` to place the variable on.
 Private Sub WriteCRFSheet()
     If this.crfWksh Is Nothing Then Exit Sub
     Dim crfRng As Range
@@ -811,15 +767,14 @@ End Sub
 '===============================================================================
 
 '@label:add-label
-'@sub-title Write variable label, sublabel, name, notes, and formatting
+'@sub-title Write the label, the name, the note and the header format
 '@details
-'Writes the main label, sublabel, variable name, notes, control info, and
-'design formatting to the target cell range. For HList layers this includes
-'header cells, named ranges for table anchors, comments for notes, hidden
-'control rows, geo-specific formatting, editable labels, and column hiding.
-'For VList layers the layout is row-based with adjacent cells for control
-'info and label formatting.
-'@param usePrinted Optional Boolean. When True, writes to the printed companion range instead of the main range. Defaults to False.
+'The label and the sub label, the variable name, the note as a cell comment,
+'the control values into hidden names, and the header format. An HList writes
+'above the cell, the label two rows up and the name one row up, and also sets
+'the table anchor, the geo format, the editable flag and the column hiding. A
+'VList writes to the left of the cell and hides the row instead of the column.
+'@param usePrinted Optional Boolean. True sends the label to the printed companion.
 Private Sub AddLabel(Optional ByVal usePrinted As Boolean = False)
     Dim varMainLab As String
     Dim varName As String
@@ -848,7 +803,6 @@ Private Sub AddLabel(Optional ByVal usePrinted As Boolean = False)
     varListAutoOrigin = ValueOf("list auto")
     varIndex = NumberOf("column index")
 
-    ' Resolve the target cell range based on layer and printed flag
     If this.layer = VarWriterLayerHList Then
         If usePrinted Then
             Set cellRng = VarPrintRange()
@@ -856,13 +810,12 @@ Private Sub AddLabel(Optional ByVal usePrinted As Boolean = False)
             Set cellRng = VarRange()
         End If
     Else
-        ' VList
         Set cellRng = VarRange()
     End If
 
     If cellRng Is Nothing Then Exit Sub
 
-    ' Sublabel enrichment
+    'A calculated variable and a custom choice variable say so in the sub label
     If (varControl = "formula") Or (varControl = "case_when") Or _
        (varControl = "choice_formula") Then
         varSubLab = varSubLab & Chr(10) & this.calculatedMessage
@@ -877,14 +830,14 @@ Private Sub AddLabel(Optional ByVal usePrinted As Boolean = False)
         varMainLab = varMainLab & Chr(10) & varSubLab
     End If
 
-    ' Status to add to notes
+    'A mandatory variable says so at the top of its note
     If varStatus = "mandatory" Then varNote = this.mandatoryMessage & Chr(10) & varNote
 
-    ' --- HList-specific label writing ---
+    '--- HList ---
     If this.layer = VarWriterLayerHList Then
-        ' Table start anchor: the first variable the writer is handed carries
-        ' it. The canonical column index stays as a fallback, so a writer given
-        ' the variables out of order still leaves the anchor on the right cell.
+        'The first variable handed over carries the table anchor. The canonical
+        'column index stays as a fallback, so a writer given the variables out
+        'of order still leaves the anchor on the right cell.
         If Not usePrinted Then
             If (Not this.mainAnchorSet) Or (varIndex = HLIST_ANCHOR_INDEX) Then
                 cellRng.Offset(-1).Name = ValueOf("table name") & "_START"
@@ -897,7 +850,6 @@ Private Sub AddLabel(Optional ByVal usePrinted As Boolean = False)
             End If
         End If
 
-        ' Main label and sub label
         If (varControl <> "choice_custom") Or usePrinted Then
             cellRng.Offset(-2).Value = varMainLab
             design.ApplyFormat cellRng.Offset(-2).Characters(Start:=1, Length:=mainLabLength), _
@@ -906,13 +858,11 @@ Private Sub AddLabel(Optional ByVal usePrinted As Boolean = False)
                 scope:=HListSublab
         End If
 
-        ' Variable name
         cellRng.Offset(-1).Value = varName
         If Not usePrinted Then cellRng.Offset(-2).Name = varName
 
-        ' Variable notes. The comment is cleared first, because Excel raises
-        ' 1004 on AddComment when the cell already carries one and a rebuild
-        ' over an existing sheet reaches this twice.
+        'Cleared first: Excel raises 1004 on AddComment when the cell already
+        'carries a comment, and a rebuild reaches this twice.
         If varNote <> vbNullString And (Not usePrinted) Then
             cellRng.Offset(-2).ClearComments
             cellRng.Offset(-2).AddComment
@@ -920,31 +870,29 @@ Private Sub AddLabel(Optional ByVal usePrinted As Boolean = False)
             cellRng.Offset(-2).Comment.Visible = False
         End If
 
-        ' Control info in hidden rows - Use HiddenNames instead
+        'The control values a running linelist reads back
         this.hn.EnsureName varName & " -- " & "control", varControl, HiddenNameTypeString
         this.hn.EnsureName varName & " -- " & "listauto", varListAutoOrigin, HiddenNameTypeString
         this.hn.EnsureName varName & " -- " & "address", cellRng.Address, HiddenNameTypeString
 
-        ' Sheet-level flag for listauto presence (used by EventLinelist)
+        'EventLinelist reads this to know the sheet carries an automatic list
         If varListAutoOrigin <> vbNullString Then
             this.hn.EnsureName "has_listauto", "yes", HiddenNameTypeString
         End If
 
-        ' Geo labels
+        'A geo column takes its own header and cell format
         If (InStr(1, varControl, "geo") > 0) Or (varControl = "hf") Or _
             (InStr(1, varName, "pcode_adm") > 0) Then
             design.ApplyFormat cellRng.Offset(-2), scope:=HListGeoHeader
             design.ApplyFormat cellRng, scope:=HListGeo
         End If
 
-        ' Editable labels
-        'Add a tag for editable
+        'An editable label is tagged and its header left unlocked
         If ((varEditLab = "yes") Or (varControl = "custom")) Then
             this.hn.EnsureName varName & " -- " & "editable", "yes", HiddenNameTypeString
             cellRng.Offset(-2).Locked = False
         End If
 
-        ' Hidden columns
         varToPrint = ValueOf("register book")
         If ((varStatus = "hidden") Or (varStatus = "optional, hidden")) And _
            (Not usePrinted) And (cellRng.Column > 1) Then
@@ -957,19 +905,17 @@ Private Sub AddLabel(Optional ByVal usePrinted As Boolean = False)
             cellRng.Offset(-2).EntireColumn.AutoFit
         End If
 
-        ' Header cell format
         design.ApplyFormat cellRng.Offset(-2), scope:=HListSimpleHeaderCell
         cellRng.Locked = False
 
-    ' --- VList-specific label writing ---
+    '--- VList ---
     Else
-        ' Table start anchor, on the same rule as the HList branch above.
+        'The table anchor, on the same rule as the HList branch above
         If (Not this.mainAnchorSet) Or (varIndex = VLIST_ANCHOR_INDEX) Then
             cellRng.Name = ValueOf("table name") & "_START"
             this.mainAnchorSet = True
         End If
 
-        ' Main label and sub label
         cellRng.Offset(, -1).Value = varMainLab
 
         If varControl <> "choice_custom" Then
@@ -979,11 +925,9 @@ Private Sub AddLabel(Optional ByVal usePrinted As Boolean = False)
                 scope:=VListSublab
         End If
 
-        ' Variable name
         this.hn.EnsureName varName & " -- " & "address", cellRng.Address, HiddenNameTypeString
         cellRng.Name = varName
 
-        ' Variable note
         If varNote <> vbNullString Then
             cellRng.ClearComments
             cellRng.AddComment
@@ -991,12 +935,10 @@ Private Sub AddLabel(Optional ByVal usePrinted As Boolean = False)
             cellRng.Comment.Visible = False
         End If
 
-        ' Hidden row
         If (varStatus = "hidden") Or (varStatus = "optional, hidden") Then
             cellRng.EntireRow.Hidden = True
         End If
 
-        ' Editable labels
         If ((varEditLab = "yes") Or (varControl = "custom")) Then
             this.hn.EnsureName varName & " -- " & "editable", "yes", HiddenNameTypeString
             cellRng.Offset(, -1).Locked = False
@@ -1015,13 +957,11 @@ End Sub
 '@label:add-type
 '@sub-title Apply Excel number format based on variable type and format
 '@details
-'Reads the variable type (text, date, decimal, integer) and optional
-'format string from the dictionary, then sets the NumberFormat property
-'on the main cell range. Supports built-in formats such as round, percentage,
-'euros, and dollars as well as custom format strings. A numeric variable whose
-'format reads `text` keeps the number format it already has: Excel refuses an
-'empty NumberFormat, and this method sits outside every suppression in
-'WriteMainSheet, so assigning one used to stop the sheet.
+'The `variable type` and `variable format` columns decide the NumberFormat of
+'the cell. round, percentage, euros and dollars are built in, and anything else
+'goes over as a format string. A numeric variable whose format reads `text`
+'keeps the format it has: Excel refuses an empty NumberFormat, and nothing in
+'WriteMainSheet suppresses this method, so assigning one used to stop the sheet.
 Private Sub AddType()
     Dim varTypes As String
     Dim varFormat As String
@@ -1070,9 +1010,8 @@ Private Sub AddType()
             zerosDecimals = String(nbDecimals, "0")
             formatText = "0." & zerosDecimals & "%"
         ElseIf varFormat = "euros" Then
-            'ChrW reads 8364 as a Unicode code point on every machine. Chr is
-            'documented for 0 to 255 and reads its argument as a byte position
-            'in the machine's ANSI codepage.
+            'ChrW reads 8364 as a code point on every machine. Chr is documented
+            'for 0 to 255 and reads a byte position in the machine's codepage.
             formatText = "#,##0.00 [$" & ChrW$(8364) & "-x-euro1];-#,##0.00 [$" & ChrW$(8364) & _
                          "-x-euro1];0.00 [$" & ChrW$(8364) & "-x-euro1];@"
         ElseIf varFormat = "dollars" Then
@@ -1100,16 +1039,14 @@ End Sub
 '@label:add-formula
 '@sub-title Parse and apply a formula to the variable cell
 '@details
-'Handles formula, case_when, and choice_formula control types. Parses the
-'control details string through the Formulas class, validates the result,
-'and writes the Excel formula to the cell.
+'The `control details` of a formula, case_when or choice_formula variable goes
+'through the Formulas parser and the result goes into the cell.
 '
-'A formula the parser rejects leaves the cell alone. The calculated-cell
-'styling and the lock both sit inside the same guard, so a cell that reads as
-'read-only is read-only, and the reason the parser gave is filed through
-'Checking. Before this the styling was applied whatever the parser answered,
-'while `AddLabel` had already unlocked the cell -- so the user saw a greyed
-'calculated cell they could type into and the value went into the export.
+'A formula the parser rejects leaves the cell alone, and the reason is filed
+'through Checking. The styling and the lock sit under the same guard, so a cell
+'that looks read-only is read-only. The styling used to go on whatever the
+'parser answered, over a cell `AddLabel` had already unlocked, and users typed
+'into greyed calculated cells and exported what they typed.
 Private Sub AddFormula()
     Dim varForm As String
     Dim excelForm As String
@@ -1142,7 +1079,6 @@ Private Sub AddFormula()
         cellRng.formula = "= " & excelForm
         cellRng.Locked = True
 
-        ' Apply calculated formula format
         design.ApplyFormat cellRng, scope:=HListCalculatedFormulaCell
         If this.layer = VarWriterLayerHList Then
             design.ApplyFormat cellRng.Offset(-2), scope:=HListCalculatedFormulaHeader
@@ -1152,7 +1088,6 @@ Private Sub AddFormula()
                  checkingError
     End If
 
-    ' Harvest formula parsing checkings
     If varFormObject.HasChecking Then
         HarvestCollaboratorCheckings varFormObject.CheckingValues
     End If
@@ -1161,13 +1096,12 @@ End Sub
 '@label:never-printed
 '@sub-title Whether a control has nothing to give on a printed sheet
 '@details
-'A calculated column reads cells that nobody fills in on paper, and an
-'automatic list holds only values that have already been typed somewhere else.
-'Neither belongs on a register book, whatever the `register book` column says
-'about it, and the same four names decide the CRF: LLdictionary.AddVisibility
-'writes `always hidden` into `crf status` for them, and
-'ShowHide.IsLockedStatus holds them hidden on both layers once a linelist is
-'running. The three lists have to be changed together.
+'A calculated column reads cells nobody fills in on paper, and an automatic
+'list only holds values typed somewhere else. Neither belongs on a register
+'book, whatever `register book` says. The same four names decide the CRF:
+'LLdictionary.AddVisibility writes `always hidden` into `crf status` for them,
+'and ShowHide.IsLockedStatus keeps them hidden in a running linelist. Change
+'the three lists together.
 '@param controlValue String. The `control` column of the variable.
 '@return Boolean. True when the column is hidden on a printed sheet.
 Private Function NeverPrinted(ByVal controlValue As String) As Boolean
@@ -1183,18 +1117,15 @@ End Function
 '@label:add-choices
 '@sub-title Set up dropdown validation for choice, list, and geo variables
 '@details
-'Handles choice_manual, choice_multiple, choice_custom, list_auto, and geo1
-'control types. For each type it populates a BetterArray of categories,
-'registers them with the appropriate DropdownLists manager, and calls
-'SetValidation to apply dropdown data validation to the cell. The
-'choice_custom branch additionally creates a hyperlink from the label cell
-'to the dropdown worksheet and adds a return link. The geo1 branch sets up
-'admin1 through admin4 dropdown cascades.
+'choice_manual, choice_multiple, choice_custom, list_auto and geo1. Each one
+'collects its categories, registers them with a dropdown manager and takes the
+'validation on the cell. choice_custom also links the label cell to the
+'dropdown sheet and back. geo1 fills admin1 and opens admin2 to admin4 empty
+'for the cascade to fill.
 '
-'The two dropdown managers are optional at creation, so a writer built without
-'the one a control type needs files a checking and leaves the variable without
-'its dropdown. The same holds for a geo variable in a linelist with no
-'geography.
+'Both managers are optional at creation. A writer without the one a control
+'needs files a checking and the variable goes without its dropdown, and a geo
+'variable in a linelist with no geography goes the same way.
 Private Sub AddChoices()
     Dim varControl As String
     Dim dropName As String
@@ -1215,19 +1146,17 @@ Private Sub AddChoices()
     varControl = ValueOf("control")
 
     'A control can carry its argument in brackets, as in choice_manual(list).
-    'The bracket is tested for rather than suppressing the split: VBA answers
-    'Split(vbNullString, "(") with a ZERO-LENGTH array, so reading element 0 of
-    'it raises subscript out of range -- and a variable with no control at all
-    'is the common case here.
+    'The bracket is tested first because VBA answers Split(vbNullString, "(")
+    'with a zero-length array, and element 0 of that raises. A variable with no
+    'control at all is the common case here.
     If InStr(1, varControl, "(") > 0 Then varControl = Split(varControl, "(")(0)
 
-    ' Determine which controls apply based on layer
     If this.layer = VarWriterLayerHList Then
         If (varControl <> "choice_manual") And (varControl <> "list_auto") And _
            (varControl <> "geo1") And (varControl <> "choice_custom") And _
            (varControl <> "choice_multiple") Then Exit Sub
     Else
-        ' VList: no list_auto, no geo1
+        'A VList carries no list_auto and no geo1
         If (varControl <> "choice_manual") And _
            (varControl <> "choice_custom") And (varControl <> "choice_multiple") Then Exit Sub
     End If
@@ -1275,7 +1204,6 @@ Private Sub AddChoices()
         Set labRng = drop.LabelRange(dropName)
         targetAddress = "'" & labRng.Parent.Name & "'" & "!" & labRng.Address
 
-        ' Add hyperlink to the label cell
         Dim anchorRng As Range
         If this.layer = VarWriterLayerHList Then
             Set anchorRng = cellRng.Offset(-2)
@@ -1291,13 +1219,13 @@ Private Sub AddChoices()
 
         anchorRng.Font.UnderLine = xlUnderlineStyleNone
 
-        ' Rebuild label with custom choice counter
+        'The counter the manager wrote goes into the sub label
         varSubLab = varSubLab & Chr(10) & "(" & labRng.Value & ")"
         varMainLab = varMainLab & Chr(10) & varSubLab
 
         anchorRng.Value = varMainLab
 
-        ' Re-apply label formatting
+        'The label was rewritten, so the character formats go back on
         If this.layer = VarWriterLayerHList Then
             design.ApplyFormat anchorRng.Characters(Start:=1, Length:=mainLabLength), _
                 scope:=HListMainLab
@@ -1310,26 +1238,25 @@ Private Sub AddChoices()
                 scope:=VListSublab
         End If
 
-        ' Add return link from the dropdown worksheet
         drop.AddReturnLink listName:=dropName, returnRng:=anchorRng
 
     Case "list_auto"
-        ' HList only. The control details name the origin -- the variable whose
-        ' entered values this list collects -- and the table is named after it
-        ' with the suffix, so an origin that carries a choice list of its own
-        ' keeps that list untouched. The table opens empty: it fills at run time
-        ' from what the users enter under the origin.
+        'HList only. `control details` names the origin, the variable whose
+        'entered values this list collects. The table takes the origin's name
+        'and the suffix, so an origin carrying a choice list of its own keeps
+        'it. The table opens empty and fills at run time from what is entered
+        'under the origin.
         dropName = ValueOf("control details") & LISTAUTO_SUFFIX
         Set cat = New BetterArray
         cat.Push ""
         drop.Add cat, dropName
 
     Case "geo1"
-        ' HList only
+        'HList only
         dropName = "admin1"
 
-        'The geography of a linelist is optional, and GeoObject raises when the
-        'designer carries none. The suppression covers the lookup alone.
+        'Geography is optional, and GeoObject raises when the designer carries
+        'none. The suppression covers the lookup alone.
         On Error Resume Next
             Set geo = this.specs.GeoObject()
         On Error GoTo 0
@@ -1358,7 +1285,6 @@ Private Sub AddChoices()
             alertType:=varAlert, message:=varMessage
     End Select
 
-    ' Set dropdown validation on the main cell
     drop.SetValidation cellRng:=cellRng, listName:=dropName, _
                        alertType:=varAlert, message:=varMessage, _
                        showError:=(varControl <> "choice_multiple")
@@ -1370,12 +1296,10 @@ End Sub
 '@label:add-validation
 '@sub-title Add min/max data validation to the variable cell
 '@details
-'Reads min and max values from the dictionary, converts them to Excel
-'validation formulas via the ExcelFormula helper, and applies whole-number,
-'date, or decimal validation with the configured alert style. Both OS-local
-'and standard formula variants are attempted, which works here because
-'Validation.Add raises on a range that already carries one, so the first
-'success sticks. Text variables are skipped.
+'`min` and `max` go through ExcelFormula and come back as a whole number, a
+'date or a decimal bound. The OS-local form is added first and the standard
+'form after it: Validation.Add raises on a range that already carries one, so
+'whichever lands first stays. A text variable is skipped.
 Private Sub AddValidation()
     Dim varMin As String
     Dim varMax As String
@@ -1471,11 +1395,9 @@ End Sub
 '@label:add-conditional-formatting
 '@sub-title Add expression-based conditional formatting
 '@details
-'Reads the formatting condition variable name from the dictionary, resolves
-'its address, and adds an xlExpression format condition that highlights the
-'cell when the condition variable equals 1. The interior colour, font
-'colour, bold, and italic properties are copied from the formatting values
-'cell in the dictionary.
+'`formatting condition` names a variable, and the cell takes an expression
+'condition that fires when that variable reads 1. The colours, the bold and the
+'italic are copied off the `formatting values` cell of the dictionary.
 Private Sub AddConditionalFormatting()
     Dim varValid As String
     Dim cellRng As Range
@@ -1518,10 +1440,8 @@ End Sub
 '@label:add-unique-conditional-formatting
 '@sub-title Add unique/duplicate conditional formatting (HList only)
 '@details
-'When the dictionary marks a variable with unique=yes, adds a duplicate-
-'values format condition that highlights duplicate entries with a red
-'interior. This is typically used for patient IDs or other fields that
-'must be unique across records.
+'`unique` set to yes turns a repeated entry red, which is what a patient ID
+'column asks for.
 Private Sub AddUniqueConditionalFormatting()
     Dim varUnique As String
     Dim cellRng As Range
@@ -1542,10 +1462,8 @@ End Sub
 '@label:add-geo-conditional-formatting
 '@sub-title Add geo pcode conditional formatting (HList only)
 '@details
-'For geo-type variables, adds a format condition that shades the cell
-'with a subtle warm tint (#F7F1E8) when the corresponding pcode variable is
-'empty but the geo variable itself is not. This alerts users that a
-'geographic name was entered but the pcode lookup failed.
+'A geo cell takes a warm tint when a place has been typed into it and the
+'matching pcode came back empty. That is what a failed lookup looks like.
 Private Sub AddGeoConditionalFormatting()
     Dim varValid As String
     Dim cellRng As Range
@@ -1558,8 +1476,7 @@ Private Sub AddGeoConditionalFormatting()
     Dim OScondForm As String
 
     varControl = ValueOf("control")
-    'Conditional formatting is set only on geo1, geo2, geo3 and geo4 columns. Others
-    'should be skept
+    'Only the geo1 to geo4 columns take it
     If Not (InStr(1, varControl, "geo") = 1) Then Exit Sub
 
     varValid = "pcode" & "_" & this.varName
@@ -1588,19 +1505,18 @@ End Sub
 '@label:add-one-condition
 '@sub-title Give a cell one expression format condition
 '@details
-'The OS-local formula is tried first and the standard one is used only when
-'the first left the count where it was.
+'The OS-local formula goes first, and the standard one only runs when the count
+'did not move.
 '
-'`FormatConditions.Add` appends whatever it is given, so the two calls this
-'replaces left two conditions on every cell that took both formulas, and only
-'the last of them was given a colour, `SetFirstPriority` and `StopIfTrue`. The
-'unstyled one then travelled down the ListObject column as rows were added and
-'into every exported copy. `Validation.Add` behaves the other way -- it raises
-'on a range that already carries one -- which is why `AddValidation` keeps the
-'two-call shape.
+'`FormatConditions.Add` appends whatever it is handed. The two calls this
+'replaces therefore left two conditions on every cell that took both formulas,
+'and only the second got a colour, `SetFirstPriority` and `StopIfTrue`. The bare
+'one then travelled down the ListObject column as rows were added and into every
+'export. `Validation.Add` raises instead of appending, which is why
+'`AddValidation` keeps the two-call shape.
 '@param cellRng Range. The cell to give the condition to.
 '@param osFormula String. The OS-local formula, tried first.
-'@param standardFormula String. The standard formula, tried only if the first did not take.
+'@param standardFormula String. The standard formula, tried if the first did not take.
 '@return Boolean. True when the cell carries a new condition.
 Private Function AddOneCondition(ByVal cellRng As Range, _
                                  ByVal osFormula As String, _
@@ -1633,10 +1549,9 @@ End Function
 '@label:add-crf-label
 '@sub-title Write CRF label for the current variable
 '@details
-'Writes the main label and sublabel to the CRF row, applies main-label
-'and sublabel character formatting, and hides the row for formula-based
-'or hidden variables. Also sets the table anchor named range on the first
-'CRF row.
+'The label and the sub label on the CRF row, each with its own character
+'format. A calculated or hidden variable has its row hidden. Row 6 is the first
+'one, and it carries the table anchor.
 '@param crfRng Range. The target cell on the CRF companion worksheet.
 Private Sub AddCRFLabel(ByVal crfRng As Range)
     Dim design As LLFormat
@@ -1658,7 +1573,6 @@ Private Sub AddCRFLabel(ByVal crfRng As Range)
     tabName = ValueOf("table name")
     crfLine = NumberOf("crf index")
 
-    ' Add anchor on first CRF row
     If crfLine = 6 Then crfRng.Name = tabName & "_CRFSTART"
 
     mainLabLength = Len(varMainLab)
@@ -1666,12 +1580,10 @@ Private Sub AddCRFLabel(ByVal crfRng As Range)
         varMainLab = varMainLab & Chr(10) & varSubLab
     End If
 
-    ' Write label and apply formatting
     crfRng.Value = varMainLab
     design.ApplyFormat crfRng.Characters(Start:=1, Length:=mainLabLength), scope:=HListMainLab
     design.ApplyFormat crfRng.Characters(Start:=mainLabLength + 1), scope:=HListSublab
 
-    ' Hide rows for formula/hidden variables
     hiddenRow = (varStatus = "hidden" Or varStatus = "optional, hidden") Or _
                 (varControl = "formula" Or varControl = "choice_formula" Or _
                  varControl = "case_when")
@@ -1681,10 +1593,8 @@ End Sub
 '@label:add-crf-type
 '@sub-title Apply CRF-specific type formatting
 '@details
-'Maps the variable type and format to a CRF design scope constant (such
-'as CRFText, CRFDate, CRFDecimal) and applies the corresponding visual
-'format to the CRF cell. Skips choice_manual variables because their
-'formatting is handled by AddCRFChoices instead.
+'The type and the format pick a CRF scope, and the scope formats the cell. A
+'choice_manual variable is left to AddCRFChoices.
 '@param crfRng Range. The target cell on the CRF companion worksheet.
 Private Sub AddCRFType(ByVal crfRng As Range)
     Dim varTypes As String
@@ -1739,10 +1649,9 @@ End Sub
 '@label:add-crf-choices
 '@sub-title Write CRF choice headers and value cells
 '@details
-'For choice_manual variables, retrieves the short-label categories from
-'specs, writes optional column headers above the CRF row, and applies
-'CRFChoiceValues formatting to each value cell. The headers are only
-'written when the "crf choices" dictionary value is "yes".
+'A choice_manual variable gets one value cell per category, every second
+'column. The short labels go in above them as headers when `crf choices` reads
+'yes.
 '@param crfRng Range. The target cell on the CRF companion worksheet.
 Private Sub AddCRFChoices(ByVal crfRng As Range)
     Dim choiceHeader As String
@@ -1762,7 +1671,6 @@ Private Sub AddCRFChoices(ByVal crfRng As Range)
 
     choiceHeader = ValueOf("crf choices")
 
-    ' Add headers successively
     If (choiceHeader = "yes") Then
         Set cellRng = crfRng.Offset(-2, 1)
         For counter = 1 To cat.Length
@@ -1772,7 +1680,6 @@ Private Sub AddCRFChoices(ByVal crfRng As Range)
         Next
     End If
 
-    ' Add choice value cells
     Set cellRng = crfRng.Offset(, 1)
     For counter = 1 To cat.Length
         design.ApplyFormat cellRng, scope:=CRFChoiceValues
@@ -1787,19 +1694,18 @@ End Sub
 '@prop-title The cell a formula is tried on
 '@details
 '`FailedFormula` and `OSFormula` both need a cell to write a formula into and
-'read back. It is A1 of the target worksheet, and both put back what they found.
+'read back. A1 of the target sheet, and both put back what they found.
 '
 'WHY A1 AND NOT A CELL OUT OF THE WAY
 '-------------------------------------------------------------------------------
-'A far cell looks safer and it is not: writing to the last column stretches the
-'worksheet's used range across all 16,384 columns, and from then on every
-'`EntireColumn`, every merge and every full-column read on that sheet works over
-'that range. A sheet build that took a minute did not finish in nine. The cost
-'is Excel's bookkeeping, so it does not show up in the code that pays it.
+'A far cell looks safer and it is not. Writing to the last column stretches the
+'used range across all 16,384 columns, and every `EntireColumn`, every merge and
+'every full-column read then works over that range. A build that took a minute
+'did not finish in nine. The cost is Excel's bookkeeping, so it never shows up
+'in the code that pays it.
 '
-'What was actually wrong with A1 was `FailedFormula` reaching it with `.Clear`,
-'which takes the formatting as well as the contents. Both helpers save the
-'formula and put it back now.
+'What was wrong with A1 was `FailedFormula` reaching it with `.Clear`, which
+'takes the formatting with the contents. Both helpers save the formula now.
 '@return Range. The scratch cell.
 Private Property Get ScratchRange() As Range
     If this.scratchCell Is Nothing Then
@@ -1811,12 +1717,11 @@ End Property
 '@label:failed-formula
 '@sub-title Test if a formula fails when applied to a cell
 '@details
-'Writes the formula to the scratch cell as a test. If the assignment raises an
-'error the function returns True, indicating the formula is invalid. The cell
-'contents are cleared after the test whatever the outcome, and
-'Application.DisplayAlerts is suppressed for the duration.
-'@param frmName String. The Excel formula expression to test (without leading equals sign).
-'@return Boolean. True if the formula raised an error, False otherwise.
+'The formula goes into the scratch cell. An assignment that raises means Excel
+'will not take the formula. The previous formula and the alert setting go back
+'whatever happened.
+'@param frmName String. The formula to test, with no leading equals sign.
+'@return Boolean. True when the formula raised.
 Private Function FailedFormula(ByVal frmName As String) As Boolean
     Dim scratchRng As Range
     Dim prevAlert As Boolean
@@ -1834,9 +1739,8 @@ Private Function FailedFormula(ByVal frmName As String) As Boolean
     On Error GoTo 0
 
 CleanUpTest:
-    'The cleanup sits under its own suppression and is reached by Resume, so a
-    'second failure here cannot end the call the way an inline restore inside an
-    'armed handler would.
+    'The cleanup has its own suppression and is reached by Resume, so a second
+    'failure here cannot end the call.
     On Error Resume Next
         scratchRng.formula = prevForm
         Application.DisplayAlerts = prevAlert
@@ -1851,22 +1755,18 @@ TestFailed:
 End Function
 
 '@label:excel-formula
-'@sub-title Convert a formula value to an Excel-compatible format for validation
+'@sub-title Read a validation bound as Excel will take it
 '@details
-'Parses the given formula string through the Formulas class, optionally
-'converts it to an OS-local formula via OSFormula, and then converts the
-'result to the type the validation asks for. A whole number takes `CLng` and a
-'decimal takes `CDbl`: `CInt` overflowed above 32,767, which is a legitimate
-'bound for a count or an ID, and `CLng` on a decimal turned a maximum of 0.5
-'into 0, so the validation rejected every value the dictionary meant to allow.
-'Returns Empty when the formula is invalid, fails the FailedFormula test, or
-'will not convert -- and the last of those is filed through Checking, because
-'the caller runs under a suppression and would otherwise drop the validation
-'with no message.
-'@param formVal String. The raw formula value from the dictionary (e.g. a min or max expression).
-'@param validationTypes Long. The Excel validation type constant (xlValidateWholeNumber, xlValidateDate, or xlValidateDecimal).
-'@param useOS Optional Boolean. When True, converts the formula to OS-local format via OSFormula. Defaults to False.
-'@return Variant. The converted formula value, or Empty if invalid.
+'The bound goes through the Formulas parser. One that reads as a number is
+'handed to the validation as a number, through `ConvertedBound`. Anything else
+'goes over as formula text for Excel to judge. Empty comes back when the parser
+'refuses the bound or Excel does, and either way the reason is filed through
+'Checking, since the caller runs under a suppression and would drop the
+'validation with no message.
+'@param formVal String. The `min` or `max` value as the dictionary carries it.
+'@param validationTypes Long. xlValidateWholeNumber, xlValidateDate or xlValidateDecimal.
+'@param useOS Optional Boolean. True returns the OS-local form.
+'@return Variant. The bound, or Empty.
 Private Function ExcelFormula(ByVal formVal As String, _
                               ByVal validationTypes As Long, _
                               Optional ByVal useOS As Boolean = False) As Variant
@@ -1889,12 +1789,11 @@ Private Function ExcelFormula(ByVal formVal As String, _
 
     excelForm = Trim$(Replace(varFormObject.ParsedLinelistFormula(), "=", vbNullString))
 
-    'A bound that reads as a number goes to the validation as a number. Excel is
-    'asked to judge nothing, which matters because the parser reads a decimal in
-    'the host's separator and Range.Formula reads one in US syntax -- so probing
-    'a bound of 0,5 by writing it into a cell declared every decimal bound
-    'broken, and AddValidation runs under a suppression, so the variable lost its
-    'validation with no message.
+    'Excel is asked to judge nothing here. The parser reads a decimal in the
+    'host's separator and Range.Formula reads one in US syntax, so probing a
+    'bound of 0,5 by writing it into a cell declared every decimal bound broken,
+    'and AddValidation suppresses the raise, so the variable lost its validation
+    'in silence.
     If Not varFormObject.HasSetupVariables Then
         convForm = ConvertedBound(excelForm, validationTypes)
         If Not IsEmpty(convForm) Then
@@ -1920,19 +1819,17 @@ Private Function ExcelFormula(ByVal formVal As String, _
 
     ExcelFormula = excelForm
 
-    ' Harvest formula parsing checkings
     If varFormObject.HasChecking Then HarvestCollaboratorCheckings varFormObject.CheckingValues
 End Function
 
 '@label:converted-bound
 '@sub-title Read a bound as the type the validation asks for
 '@details
-'Answers Empty when the text will not convert, which is how the caller knows to
-'hand the bound over as formula text instead. A whole number takes `CLng` and a
-'decimal takes the separator-independent read: `CInt` overflowed above 32,767,
-'which is a legitimate bound for a count or an ID, and `CLng` on a decimal
-'turned a maximum of 0.5 into 0, so the validation rejected every value the
-'dictionary meant to allow.
+'Empty when the text will not convert, which tells the caller to hand the bound
+'over as formula text. A whole number takes `CLng`, a decimal the
+'separator-independent read. `CInt` overflowed above 32,767, a legitimate bound
+'for a count or an ID, and `CLng` on a decimal turned a maximum of 0.5 into 0,
+'so the validation rejected every value the dictionary allowed.
 '@param boundText String. The parsed bound.
 '@param validationTypes Long. The Excel validation type constant.
 '@return Variant. The converted bound, or Empty.
@@ -1957,14 +1854,11 @@ End Function
 '@label:as-number
 '@sub-title Read a bound as a number whatever decimal separator it carries
 '@details
-'`CDbl` reads the separator of the host, and a dictionary is authored on
-'whatever machine the user has. A bound typed as `0.5` on one and read back on
-'a comma machine is text `CDbl` refuses, and a bound of `0,5` is text a dot
-'machine refuses. The separator is taken from the host and both are mapped onto
-'it.
-'
-'`Val` was the other candidate and it answers 0 for `0,5`, which is the same
-'silent truncation this method exists to stop.
+'`CDbl` reads the host's separator, and a dictionary is authored on whatever
+'machine its author had. `0.5` read on a comma machine is text `CDbl` refuses,
+'and `0,5` on a dot machine is too, so the host separator is read off CStr and
+'both forms are mapped onto it. `Val` was the other candidate: it answers 0 for
+'`0,5`, the silent truncation this exists to stop.
 '@param numberText String. The bound as the dictionary carries it.
 '@return Double. The number.
 Private Function AsNumber(ByVal numberText As String) As Double
@@ -1982,15 +1876,13 @@ End Function
 '@label:os-formula
 '@sub-title Convert a formula to OS-specific local format
 '@details
-'On macOS with VList layers, returns the formula as-is because FormulaLocal
-'is unreliable. On Windows or for HList layers, temporarily writes the
-'formula to the scratch cell, reads back FormulaLocal, and restores the
-'previous cell content. This ensures validation formulas use the correct
-'locale-aware separator characters.
+'The formula goes into the scratch cell and comes back as FormulaLocal, which
+'is what gives a validation formula the separators of the host. The cell is put
+'back afterwards.
 '
-'The Mac carve-out covers VList alone and the HList branch calls FormulaLocal
-'whatever the machine is. If FormulaLocal is unreliable on Mac for one layer it
-'is unreliable for the other, and that is still open.
+'A VList on macOS skips the round trip, because FormulaLocal is unreliable
+'there. The HList branch calls FormulaLocal on every machine, so if that holds
+'for one layer it holds for the other. Still open.
 '@param formVal String. The Excel formula expression to convert.
 '@return String. The OS-local formula string.
 Private Function OSFormula(ByVal formVal As String) As String
@@ -2003,9 +1895,9 @@ Private Function OSFormula(ByVal formVal As String) As String
         Exit Function
     End If
 
-    'The standard form is the answer until the round trip gives a better one.
-    'A caller that gets this back still holds a formula it can use, which is
-    'what keeps a scratch cell Excel refuses from ending the sheet.
+    'The standard form is the answer until the round trip gives a better one, so
+    'a caller always holds a formula it can use. That is what keeps a scratch
+    'cell Excel refuses from ending the sheet.
     OSFormula = "=" & formVal
 
     Set scratchRng = ScratchRange()
@@ -2020,9 +1912,8 @@ Private Function OSFormula(ByVal formVal As String) As String
     On Error GoTo 0
 
 CleanUpRoundTrip:
-    'The cleanup sits under its own suppression and is reached by Resume, so a
-    'second failure here cannot end the call the way an inline restore inside
-    'an armed handler would. This is the shape FailedFormula uses.
+    'The cleanup has its own suppression and is reached by Resume, the shape
+    'FailedFormula uses, so a second failure here cannot end the call.
     On Error Resume Next
         scratchRng.formula = prevForm
         Application.DisplayAlerts = prevAlert
@@ -2031,9 +1922,8 @@ CleanUpRoundTrip:
     Exit Function
 
 RoundTripFailed:
-    'A1 is the scratch cell, and on a data entry sheet A1 carries the go-to
-    'dropdown. Leaving the test formula in it breaks that dropdown, so the
-    'restore below has to run whatever happened here.
+    'On a data entry sheet A1 carries the go-to dropdown, and the test formula
+    'left in it breaks that dropdown. The restore runs whatever happened here.
     Resume CleanUpRoundTrip
 End Function
 
@@ -2043,10 +1933,9 @@ End Function
 '@label:throw-error
 '@sub-title Raise an error with the class name as source
 '@details
-'Raises the number it is given with the class name as the source. Every guard
-'in this class names a `ProjectError` member.
+'Every guard in this class names a `ProjectError` member.
 '@param errNumber Long. The ProjectError value to raise.
-'@param errorMessage String. The error description to include in the raised error.
+'@param errorMessage String. The description to put in the error.
 Private Sub ThrowError(ByVal errNumber As Long, ByVal errorMessage As String)
     Err.Raise errNumber, CLASS_NAME, "Error : " & errorMessage
 End Sub
@@ -2055,33 +1944,29 @@ End Sub
 '@section Checkings
 '===============================================================================
 '@description
-'What `internalChecks` files is a problem: a variable it could not place, a
-'formula the parser rejected, a validation bound that would not convert, a
-'dropdown manager it was not given. That store reaches the __check worksheet
-'through `SectionBuilder` and `LLDataEntry`.
+'`internalChecks` holds the problems: a variable with no column index, a
+'formula the parser rejected, a bound that would not convert, a dropdown
+'manager the writer was never given. It reaches the __check worksheet through
+'`SectionBuilder` and `LLDataEntry`.
 '
 'THE MILESTONE STORE IS SEPARATE
 '-------------------------------------------------------------------------------
-'`milestoneChecks` holds one entry per variable written, keyed by the variable
-'name, and it travels to the run log's in-memory record and the text file
-'alone. The two stores are kept apart because of what the worksheet costs:
-'`CheckingOutput` ends every row it writes with an `EntireColumn.AutoFit`, so
-'a 500-variable linelist put 500 autofits into the build when these entries
-'went to the worksheet. That is why an earlier per-variable entry filed into
-'`internalChecks` was removed; the record keeps the trace and the worksheet
-'keeps the problems.
+'`milestoneChecks` holds one entry per variable written and travels to the run
+'log record and the text file alone. The worksheet is what keeps the two apart.
+'`CheckingOutput` ends every row it writes with an `EntireColumn.AutoFit`, so a
+'500-variable linelist put 500 autofits into the build when these entries went
+'there. An earlier per-variable entry in `internalChecks` was dropped for that:
+'the record keeps the trace and the worksheet keeps the problems.
 '
 'KEYS ARE UNIQUE ACROSS A BUILD
 '-------------------------------------------------------------------------------
-'`Checking.Add` raises on a duplicate key. Every entry filed here is keyed by
-'the worksheet and the variable, so a second subsection, a second sheet and a
-'second writer can all be merged into one Checking. The counter this replaces
-'started at 0 in every instance, so the second subsection of a sheet re-added
-'key "0" and stopped the build.
-'
-'Collaborator entries are re-keyed on the way in for the same reason:
-'`Formulas` also keys with a counter from 0, and `AddFormula` builds a fresh
-'`Formulas` per variable.
+'`Checking.Add` raises on a duplicate key, and a second subsection, a second
+'sheet and a second writer can all be merged into one store, so every key
+'carries the worksheet and the variable. The counter this replaces restarted at
+'0 in each instance, and the second subsection of a sheet re-added key "0" and
+'stopped the build. Collaborator entries are re-keyed on the way in for the
+'same reason: `Formulas` keys from 0 too, and `AddFormula` builds a fresh one
+'per variable.
 
 '@label:log-check
 '@sub-title File one entry against the current variable
@@ -2096,9 +1981,9 @@ End Sub
 '@label:harvest-collaborator-checkings
 '@sub-title Merge another object's entries into this writer's store
 '@details
-'The entries are re-keyed under this variable rather than appended, so two
-'collaborators that both key from 0 do not collide. The severity is read back
-'through the type label `Checking` prints, which is the only way it is exposed.
+'Entries are re-keyed under the current variable, so two collaborators that
+'both key from 0 do not collide. The severity comes back through the printed
+'type label, the only way `Checking` exposes it.
 '@param collaboratorChecks Checking. The source store.
 Private Sub HarvestCollaboratorCheckings(ByVal collaboratorChecks As Checking)
     Dim sourceKeys As BetterArray
@@ -2133,11 +2018,10 @@ End Sub
 '@label:log-milestone
 '@sub-title File the milestone of the variable just written
 '@details
-'Keyed by the variable name, which the dictionary keeps unique inside one
-'sheet, and the store is per sheet because the writer is. A name that
-'repeats all the same is numbered rather than raising, since
-'`Checking.Add` refuses a duplicate key and a milestone must never stop a
-'build.
+'Keyed by the variable name, which the dictionary keeps unique inside a sheet,
+'and the store is per sheet because the writer is. A name that repeats anyway
+'is numbered, because `Checking.Add` refuses a duplicate key and a milestone
+'must never stop a build.
 Private Sub LogMilestone()
     If milestoneChecks Is Nothing Then
         Set milestoneChecks = Checking.Create("Variables written", this.wksh.Name)
@@ -2158,9 +2042,8 @@ End Function
 '@label:unique-key
 '@sub-title Answer a key the internal store does not hold yet
 '@details
-'A variable can file more than one entry -- a rejected formula and a validation
-'bound that would not convert, for instance -- so the root is numbered when it
-'is already taken.
+'A variable can file two entries, a rejected formula and a bad bound, so a root
+'already taken is numbered.
 '@param keyRoot String. The key to start from.
 '@return String. A key that is free.
 Private Function UniqueKey(ByVal keyRoot As String) As String
@@ -2170,8 +2053,8 @@ End Function
 '@label:unique-key-in
 '@sub-title Answer a key one given store does not hold yet
 '@details
-'The writer keeps two stores -- the problems and the milestones -- and each
-'needs its own free key.
+'The problems and the milestones are two stores, and each needs its own free
+'key.
 '@param store Checking. The store the key has to be free in.
 '@param keyRoot String. The key to start from.
 '@return String. A key that is free.
@@ -2191,10 +2074,9 @@ End Function
 '@label:scope-of
 '@sub-title Read the severity of one entry of another checking
 '@details
-'`Checking` exposes a scope as the decorated type label it prints in the
-'report, so the byte is recovered from that text. Each of the five labels
-'carries its own word after the icon, and matching on the word keeps this free
-'of the icon code points.
+'`Checking` only exposes a scope as the decorated label it prints, so the byte
+'is read back off that text. Each of the five labels carries its own word after
+'the icon, and matching the word keeps the icon code points out of here.
 '@param source Checking. The store holding the entry.
 '@param keyName String. The entry key.
 '@return Byte. A CheckingScope member.
@@ -2236,9 +2118,8 @@ End Property
 '@label:milestone-values
 '@prop-title The per-variable record of this sheet
 '@details
-'The store travels up through `SectionBuilder` and `LLDataEntry` to the
-'build driver, which takes it into the run log record-only. It never
-'reaches the __check worksheet.
+'It travels up through `SectionBuilder` and `LLDataEntry` to the build driver,
+'which puts it in the run log record and nowhere else.
 '@return Checking. The milestone entries, or Nothing.
 '@export
 Public Property Get MilestoneValues() As Checking
@@ -2248,9 +2129,8 @@ End Property
 '@label:variables-written
 '@prop-title How many variables this writer put on the sheet
 '@details
-'Counts the variables that reached the worksheet. A variable the
-'dictionary gives no column index is filed as a problem and left out of
-'the count.
+'A variable the dictionary gives no column index is filed as a problem and left
+'out of the count.
 '@return Long. The number of variables written.
 '@export
 Public Property Get VariablesWritten() As Long
