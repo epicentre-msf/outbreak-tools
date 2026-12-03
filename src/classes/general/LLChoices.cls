@@ -629,6 +629,19 @@ End Sub
 'replaced the HEADER with its translation, and from that moment on every
 'member of this class that needs the four headers left in silence and
 'Categories came back empty.
+'
+'THE LABEL USES THE TRANSLATED LABEL COLUMN
+'-------------------------------------------------------------------------------
+'A sheet with a translated label column is translated there, and
+'Categories reads the label column. On a setup the label is a formula over the
+'translated label, so it follows by itself once the range is calculated. The
+'copy the designer exports into a linelist holds both columns as values, and
+'its label stayed in the language of the setup: the dictionary and its formulas
+'came out translated while every dropdown and every analysis category did not,
+'and a translated formula then compared "Oui" with a cell holding "Yes". So a
+'label column holding no formula is written from the translated label, on every
+'row that carries one. A row with no translated label keeps its label, which is
+'what the formula of the setup does.
 '@param trads TranslationObject. Translation provider.
 '@export
 Public Sub Translate(ByVal trads As TranslationObject)
@@ -637,7 +650,13 @@ Public Sub Translate(ByVal trads As TranslationObject)
     Dim firstColumn As Long
     Dim labelColumn As Long
     Dim shortLabelColumn As Long
+    Dim plainColumn As Long
     Dim dataObject As DataSheet
+    Dim plainBlock As Range
+    Dim translatedValues As Variant
+    Dim plainValues As Variant
+    Dim written() As Variant
+    Dim counter As Long
 
     headers = HeaderValues(firstColumn)
     If Not HasAllChoiceColumns(headers, firstColumn) Then
@@ -647,10 +666,31 @@ Public Sub Translate(ByVal trads As TranslationObject)
 
     labelColumn = ColumnAt(headers, ChoiceLabelIn(headers, firstColumn), firstColumn)
     shortLabelColumn = ColumnAt(headers, LABELSHORTCODE, firstColumn)
+    plainColumn = ColumnAt(headers, LABELCODE, firstColumn)
     Set dataObject = ChoiceData
 
     'Translate the label
     trads.TranslateRange BodyBlock(dataObject, labelColumn, labelColumn)
+
+    'HasFormula answers Null on a column that mixes formulas and values, and
+    'the If reads Null as False, so such a column is left as it stands.
+    If plainColumn <> labelColumn Then
+        Set plainBlock = BodyBlock(dataObject, plainColumn, plainColumn)
+        If Not plainBlock.HasFormula Then
+            translatedValues = ColumnValues(BodyBlock(dataObject, labelColumn, labelColumn))
+            plainValues = ColumnValues(plainBlock)
+            ReDim written(1 To UBound(plainValues), 1 To 1)
+
+            For counter = 1 To UBound(plainValues)
+                written(counter, 1) = plainValues(counter)
+                If LenB(CellText(translatedValues(counter))) > 0 Then
+                    written(counter, 1) = translatedValues(counter)
+                End If
+            Next
+
+            plainBlock.Value = written
+        End If
+    End If
 
     'Translate the short label
     trads.TranslateRange BodyBlock(dataObject, shortLabelColumn, shortLabelColumn)

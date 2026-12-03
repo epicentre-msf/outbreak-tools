@@ -679,3 +679,46 @@ Public Sub TestTranslateUpdatesLabels()
 Fail:
     CustomTestLogFailure Assert, "TestTranslateUpdatesLabels", Err.Number, Err.Description
 End Sub
+
+'@TestMethod("LLChoices")
+' @sub-title Verify that Translate carries the translation into the label column
+'   of a sheet that also holds a translated label column.
+' @details A setup's Choices sheet holds both columns and its label is a formula
+'   over the translated label. The copy the designer exports into a linelist
+'   holds the same two columns as plain values, and Categories reads the label.
+'   Arranges that copy by inserting a "translated label" column of values in
+'   front of the label and emptying it on the second row, then translates.
+'   Asserts that the translated label is translated, that the label follows it
+'   where one is filled, that a label standing alone stays as typed, and that
+'   Categories answers the translated value. Before the fix the label kept "A",
+'   so a French linelist offered English dropdowns under French formulas.
+Public Sub TestTranslateFillsLabelFromTranslatedLabel()
+    CustomTestSetTitles Assert, "LLChoices", "TestTranslateFillsLabelFromTranslatedLabel"
+    On Error GoTo Fail
+
+    Dim translator As TranslationObject
+    Dim hostSheet As Worksheet
+    Dim answered As BetterArray
+
+    Set hostSheet = Choices.Wksh
+    hostSheet.Columns(3).Insert
+    hostSheet.Cells(1, 3).Value = "translated label"
+    hostSheet.Cells(2, 3).Resize(ChoicesFixtureRowCount(), 1).Value = _
+        hostSheet.Cells(2, 4).Resize(ChoicesFixtureRowCount(), 1).Value
+    hostSheet.Cells(3, 3).ClearContents
+
+    Set translator = CreateChoicesTranslator()
+    Choices.Translate translator
+
+    Assert.AreEqual "Alpha", CStr(hostSheet.Cells(2, 3).Value), "The translated label should be translated"
+    Assert.AreEqual "Alpha", CStr(hostSheet.Cells(2, 4).Value), "The label should follow the translated label"
+    Assert.AreEqual "B", CStr(hostSheet.Cells(3, 4).Value), "A label with no translated label should stay as typed"
+    Assert.AreEqual "A court", CStr(hostSheet.Cells(2, 5).Value), "The short label should still be translated"
+
+    Set answered = Choices.Categories("list_correct_order")
+    Assert.AreEqual "Alpha", CStr(answered.Item(1)), "Categories should answer the translated label"
+    Exit Sub
+
+Fail:
+    CustomTestLogFailure Assert, "TestTranslateFillsLabelFromTranslatedLabel", Err.Number, Err.Description
+End Sub
