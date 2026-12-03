@@ -188,11 +188,12 @@ Private Function TimeSeriesRows(ByVal total As String) As Variant
               "Second table", "no", "", "Cases", "", "", total, "2"))
 End Function
 
-'@sub-title Two time series rows whose row percentage forces a hidden total.
+'@sub-title Two time series rows whose row percentage forces a total nobody asked for.
 '@details
 '"Add percentage" set to row makes HasTotal true while "Add total" is left at
-'no, and that pair is what has a temporal table write a total column and then
-'hide it. Where the row after it lands is what this fixture is for.
+'no, and that pair is what has a temporal table write a total column the row
+'did not ask for. Whether that column stays visible, and where the row after it
+'lands, is what this fixture is for.
 Private Function TimeSeriesPercentageRows() As Variant
     TimeSeriesPercentageRows = Array( _
         Array("Series 1", "S1", DATE_VARIABLE, COL_CHOICE_VARIABLE, _
@@ -391,9 +392,10 @@ End Sub
 
 '@sub-title Return an output worksheet with no content, no names and no merges.
 '@details
-'Format merges label cells and hides the total column, and neither survives a
-'Cells.Clear, so both are undone here. Every build in this suite therefore
-'starts from the same blank sheet and the start row is the same number.
+'Format merges label cells and hides the Total row of a temporal section, and
+'neither survives a Cells.Clear, so both are undone here. Every build in this
+'suite therefore starts from the same blank sheet and the start row is the same
+'number.
 '
 'The reset is bounded to OUTPUT_BLOCK, and clearSheet is False for the same
 'reason. Running UnMerge, the two unhide writes and Clear over every cell of
@@ -3544,20 +3546,22 @@ TestFail:
                          Err.Number, Err.Description
 End Sub
 
-'@section Issue 339 - a hidden total column and the table after it
+'@section Issue 339 - a total the percentage forced, and the table after it
 '===============================================================================
 '@description
-'The total column a row percentage forces is hidden when the user asked for no
-'total, and the next table of the section is laid out after that has happened.
-'Range.End skips hidden columns, so the scan that used to place it answered the
-'column before the hidden pair and the table was written on top of it. What
-'followed was one welded title strip over a whole run of tables and column
-'category ranges that overlapped, which is what the time series charts then
-'failed to read.
+'A row percentage divides by the total, so a temporal table writes a total
+'column when the user asked for none. That column used to be hidden, and two
+'faults came out of the hiding. Range.End skips hidden columns, so the scan that
+'placed the next table of the section answered the column before the hidden
+'pair and the table was written on top of it: one welded title strip over a
+'whole run of tables, and column category ranges that overlapped. And the
+'temporal sections are stacked on one sheet, so the hidden worksheet column ran
+'through every section under it, where a values search missed the heading that
+'sat there and a chart lost that series. The column is left visible now.
 
-'@sub-title A hidden total column does not pull the next temporal table left.
+'@sub-title A total the percentage forced stays visible, and the next table sits right of it.
 '@TestMethod("CrossTable")
-Public Sub TestAHiddenTotalDoesNotMoveTheNextTemporalTable()
+Public Sub TestAForcedTotalStaysVisibleBesideTheNextTable()
     Dim firstTable As CrossTable
     Dim secondTable As CrossTable
     Dim sh As Worksheet
@@ -3566,7 +3570,7 @@ Public Sub TestAHiddenTotalDoesNotMoveTheNextTemporalTable()
     Dim secondId As String
 
     CustomTestSetTitles Assert, "CrossTable", _
-                        "TestAHiddenTotalDoesNotMoveTheNextTemporalTable"
+                        "TestAForcedTotalStaysVisibleBesideTheNextTable"
     On Error GoTo TestFail
 
     BuildFixture TABLE_TIMESERIES, TimeSeriesHeader(), TimeSeriesPercentageRows()
@@ -3575,23 +3579,23 @@ Public Sub TestAHiddenTotalDoesNotMoveTheNextTemporalTable()
     firstId = firstTable.Specifications.TableId
     Set designFormat = LLFormat.Create(PrepareLLFormatFixture(FORMAT_SHEET))
 
-    ' Format is what hides the column, and AnalysisOutput formats each table
-    ' before it builds the next one, so the second table is built after it here.
+    ' AnalysisOutput formats each table before it builds the next one, so the
+    ' second table is built after the first was formatted here too.
     firstTable.Format designFormat
 
     Assert.IsTrue firstTable.Specifications.HasTotal, _
                   "A row percentage forces the total column"
     Assert.IsTrue (Not firstTable.Specifications.TotalRequested), _
                   "And the row asked for no total"
-    Assert.IsTrue sh.Range("TOTAL_COL_" & firstId).EntireColumn.Hidden, _
-                  "So the total column of the first table is hidden"
+    Assert.IsTrue (Not sh.Range("TOTAL_COL_" & firstId).EntireColumn.Hidden), _
+                  "The total column of the first table is written and left visible"
 
     Set secondTable = BuildTable(sh, 2)
     secondId = secondTable.Specifications.TableId
 
     Assert.AreEqual firstTable.EndColumn + 1, _
                     CLng(sh.Range("STARTCOL_" & secondId).Column), _
-                    "The second table starts right of the first, hidden total included"
+                    "The second table starts right of the first, forced total included"
     Assert.IsTrue (Application.Intersect( _
                        sh.Range("COLUMN_CATEGORIES_" & firstId), _
                        sh.Range("COLUMN_CATEGORIES_" & secondId)) Is Nothing), _
@@ -3599,6 +3603,6 @@ Public Sub TestAHiddenTotalDoesNotMoveTheNextTemporalTable()
 
     Exit Sub
 TestFail:
-    CustomTestLogFailure Assert, "TestAHiddenTotalDoesNotMoveTheNextTemporalTable", _
+    CustomTestLogFailure Assert, "TestAForcedTotalStaysVisibleBesideTheNextTable", _
                          Err.Number, Err.Description
 End Sub

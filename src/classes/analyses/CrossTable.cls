@@ -768,15 +768,16 @@ End Property
 '
 'WHY THE SCAN IS NOT End(xlToLeft)
 '-------------------------------------------------------------------------------
-'Range.End SKIPS HIDDEN COLUMNS, and HideUnrequestedTotals hides the total pair
-'of every temporal table whose percentage forced a total the user never asked
-'for. The scan then answered the column BEFORE that pair, so the next table of
-'the section was laid two columns too far left, on top of the hidden total. Its
+'Range.End SKIPS HIDDEN COLUMNS, and Format used to hide the total pair of every
+'temporal table whose percentage forced a total the user never asked for. The
+'scan then answered the column BEFORE that pair, so the next table of the
+'section was laid two columns too far left, on top of the hidden total. Its
 'title strip overlapped the strip before it, Excel welded the two merges into
 'one and a whole run of tables ended up under a single title; its
 'COLUMN_CATEGORIES_ range overlapped too, which is what left the time series
-'charts looking for column headings that had been overwritten. The walk below
-'reads values and is blind to whether a column is hidden.
+'charts looking for column headings that had been overwritten. Format leaves
+'that pair visible now. The walk below reads values and is blind to whether a
+'column is hidden.
 '@return Long. The 1-based start column.
 Private Function ComputeStartColumn() As Long
     Dim strtCol As Long
@@ -2261,10 +2262,9 @@ End Sub
 'section header, table title, spatial dropdown, column headers, row and
 'column categories, interior values, Total/Missing rows and columns,
 'single cells, info cells, hidden cells, percentage columns, whole table
-'borders, and end-table gap. Bug #1 fix: for temporal tables where
-'HasTotal is True but TotalRequested is False, hides the Total column
-'entirely since it is needed internally for percentage computation but
-'should be invisible to the user.
+'borders, and end-table gap. The last step hides the Total row of a temporal
+'section that asked for no total. No column is hidden: the Total column a
+'percentage forces on a temporal table stays on the sheet.
 '@param desFormat LLFormat. The formatting specification providing ApplyFormat for each scope.
 '@remarks Format must be called after Build because it relies on named ranges being
 'present. Some operations are idempotent, guarded by HiddenNames like
@@ -2287,7 +2287,7 @@ Public Sub Format(ByVal desFormat As LLFormat)
     FormatBandsAndCells desFormat
     FormatPercentageColumns desFormat
     FormatWholeTable desFormat
-    HideUnrequestedTotals
+    HideUnrequestedTotalRow
 End Sub
 
 '@label:format-section-and-title
@@ -2731,21 +2731,15 @@ Private Sub FormatWholeTable(ByVal desFormat As LLFormat)
     If Not rng Is Nothing Then desFormat.ApplyFormat rng, scope:=AnalysisEndTable
 End Sub
 
-'@label:hide-unrequested-totals
-'@sub-title Hide the total row and column of a temporal table that asked for neither.
+'@label:hide-unrequested-total-row
+'@sub-title Hide the Total row of a temporal section that asked for no total.
 '@details
-'For time series and spatio-temporal tables HasTotal can be True while the user
-'asked for nothing: percentage="row" needs the total column as its denominator,
-'so the column has to exist and the user still has no reason to see it.
-'
-'THE ROW IS THE OTHER HALF OF THE SAME ANSWER -- ISSUE #338
-'-------------------------------------------------------------------------------
 'AddRows writes the Total and Missing labels of a temporal section
 'unconditionally, because the row grid is a fixed NB_ROWS_TIME_SERIES block with
 'exactly two footer rows and RowsCategoriesRange trims them BY COUNT. So the row
-'cannot be dropped and it is hidden instead, the way the column is. Without this
-'a table with "Add total" left empty still showed a Total row, which is what the
-'field reported.
+'cannot be dropped and it is hidden instead. Without this a table with "Add
+'total" left empty still showed a Total row, which is what the field reported in
+'issue #338.
 '
 'The rows belong to the section rather than to one table, so the anchor -- the
 'table that wrote them -- is what hides them, and any later table of the same
@@ -2753,30 +2747,26 @@ End Sub
 'has asked for, whatever order the section is built in. Every table of the
 'section names the same sheet row through its own TOTAL_ROW_<tableId>, so the
 'name is always this table's.
-Private Sub HideUnrequestedTotals()
-    Dim tabId As String
+'
+'THE TOTAL COLUMN IS NEVER HIDDEN
+'-------------------------------------------------------------------------------
+'percentage="row" needs the total column as its denominator, so HasTotal is True
+'on a table whose "Add total" says no, and the column is written. It used to be
+'hidden through EntireColumn.Hidden. The temporal sections are stacked on one
+'sheet, so that hidden worksheet column ran through every section under it and
+'took whichever of their columns sat there. A values search does not see a
+'hidden cell, and the time series charts skipped the series headed by it. A row
+'of the sheet belongs to one section and a column belongs to all of them, which
+'is why the row is hidden and the column is left on the sheet. The setup's check
+'tells the author that the column is coming.
+Private Sub HideUnrequestedTotalRow()
     Dim tablType As Byte
-    Dim totalCol As Range
-    Dim totalPerc As Range
     Dim totalRow As Range
 
     tablType = TableScope()
     If (tablType <> ScopeTimeSeries) And (tablType <> ScopeSpatioTemporal) Then Exit Sub
 
-    tabId = TableId()
-
-    If Specifications.HasTotal And (Not Specifications.TotalRequested) Then
-        Set totalCol = NamedRange("TOTAL_COL_" & tabId)
-        If Not totalCol Is Nothing Then
-            totalCol.EntireColumn.Hidden = True
-            If Specifications.HasPercentage Then
-                Set totalPerc = NamedRange("TOTAL_PERC_VALUES_" & tabId)
-                If Not totalPerc Is Nothing Then totalPerc.EntireColumn.Hidden = True
-            End If
-        End If
-    End If
-
-    Set totalRow = NamedRange("TOTAL_ROW_" & tabId)
+    Set totalRow = NamedRange("TOTAL_ROW_" & TableId())
     If totalRow Is Nothing Then Exit Sub
 
     If Specifications.TotalRequested() Then

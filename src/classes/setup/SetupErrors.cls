@@ -98,6 +98,7 @@ Private Const ANA_INV_TAB As String                 = "Analysis, line %1--The ta
 Private Const ANA_SPECS_FAILED As String            = "Analysis, line %1--The specifications of this table could not be read, so the line was skipped: %2"
 Private Const ANA_TIDY_FAILED As String             = "Analysis, whole sheet--The empty analysis rows could not be removed before the checks: %1"
 Private Const ANA_TS_NEWSEC As String               = "Analysis, line %1--This table is invalid and is a new section of time series. This will likely generate errors or impact all the time series sheet."
+Private Const ANA_TS_PERC_TOTAL As String           = "Analysis, line %1--The percentage of this table needs a total, so the Total column will be shown even though ""Add total"" is not ""yes""."
 Private Const ANA_UAFLIP_PERC As String             = "Analysis, line %1--The graph for this univariate table will not contain percentages because ""flip coordinates"" = yes."
 Private Const CHOI_EMPTYCHOI_LAB As String          = "Choices, line %1--There is no attached ""List Name"" value for Label ""%2""."
 Private Const CHOI_EMPTYCHOI_ORDER As String        = "Choices, line %1--There is no attached ""List Name"" value for Ordering list ""%2""."
@@ -1781,6 +1782,17 @@ Private Sub CheckTable(ByVal partName As String, _
                     infoMessage = FormatMessage(ANA_ADGR_FLIP, specsRange.Row)
                     check.Add keyName & "-" & checkingCounter, infoMessage, checkingInfo
                 End If
+            End If
+
+            'A percentage divides by the total, so the build writes the Total
+            'column of this table whatever "Add total" says, and leaves it
+            'visible. The author hears of it here, before the linelist shows it.
+            If (tableScope = ScopeTimeSeries) And specs.HasTotal() And _
+               (Not specs.TotalRequested()) Then
+                checkingCounter = checkingCounter + 1
+                keyName = "ana-ts-perc-total"
+                infoMessage = FormatMessage(ANA_TS_PERC_TOTAL, specsRange.Row)
+                check.Add keyName & "-" & checkingCounter, infoMessage, checkingWarning
             End If
 
             If (tableScope <> ScopeTimeSeriesGraph) Then

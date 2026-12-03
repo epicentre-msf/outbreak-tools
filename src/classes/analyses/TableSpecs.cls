@@ -780,15 +780,16 @@ End Property
 '@prop-title Whether total was explicitly requested by the user
 '@details
 'Returns True only when the user explicitly wrote "yes" in the "total"
-'column of the setup row. This is the companion to HasTotal for the
-'visibility logic: when HasTotal is True but TotalRequested is False,
-'the total column is created for percentage computation but hidden from
-'the user's view. If TotalRequested is True, the total column is both
-'created and visible.
+'column of the setup row. This is the companion to HasTotal: when HasTotal
+'is True but TotalRequested is False, the total column was created for the
+'percentage alone. The column is visible either way. The answer decides
+'two things: the Total row of a temporal section is hidden when no table
+'of the section asked for a total, and the setup's check warns about a
+'Total column the author did not ask for.
 '@return Boolean. True if the "total" field equals "yes".
 '@remarks For Univariate and Bivariate tables, TotalRequested is not
 'consulted because HasTotal is unconditionally True and totals are always
-'shown. Its one production caller reads it for time series tables.
+'shown. Its two production callers read it for temporal tables.
 '@export
 Public Property Get TotalRequested() As Boolean
     TotalRequested = (FlagValue(COLUMN_TOTAL) = "yes")
