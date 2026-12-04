@@ -380,6 +380,77 @@ Fail:
 End Sub
 
 '@TestMethod("SetupErrors")
+Public Sub TestDictionaryCheckSortsThroughTheDictionary()
+    CustomTestSetTitles Assert, "SetupErrors", "TestDictionaryCheckSortsThroughTheDictionary"
+    On Error GoTo Fail
+
+    Dim hostBook As Workbook
+    Dim checker As SetupErrors
+    Dim dictSheet As Worksheet
+    Dim dictTable As ListObject
+    Dim lastColumn As Long
+    Dim varCol As Long
+    Dim thirdRow As Long
+
+    Set hostBook = PrepareSetupWorkbook()
+    Set dictSheet = hostBook.Worksheets(DICTIONARY_SHEET)
+    Set dictTable = dictSheet.ListObjects(1)
+    thirdRow = DICT_HEADER_ROW + 3
+    lastColumn = dictTable.Range.Column + dictTable.Range.Columns.Count - 1
+
+    dictTable.Resize dictSheet.Range(dictSheet.Cells(DICT_HEADER_ROW, dictTable.Range.Column), _
+                                     dictSheet.Cells(thirdRow, lastColumn))
+
+    'Two sheets interleaved, so the two orders differ. A sort on "Sheet Name"
+    'alone brings Asheet to the front and answers alpha_variable,
+    'zeta_variable, zeta_second. The dictionary numbers
+    '"<sheet name> - <main section>" by first appearance, so Zsheet stays in
+    'front and the answer is zeta_variable, zeta_second, alpha_variable.
+    SetDictionaryValue hostBook, 1, "Variable Name", "zeta_variable"
+    SetDictionaryValue hostBook, 1, "Sheet Name", "Zsheet"
+    SetDictionaryValue hostBook, 1, "Main Section", "Section one"
+
+    SetDictionaryValue hostBook, 2, "Variable Name", "alpha_variable"
+    SetDictionaryValue hostBook, 2, "Main Label", "Alpha label"
+    SetDictionaryValue hostBook, 2, "Sheet Name", "Asheet"
+    SetDictionaryValue hostBook, 2, "Main Section", "Section one"
+    SetDictionaryValue hostBook, 2, "Sheet Type", "hlist2D"
+    SetDictionaryValue hostBook, 2, "Control", "text"
+    SetDictionaryValue hostBook, 2, "Status", "active"
+
+    SetDictionaryValue hostBook, 3, "Variable Name", "zeta_second"
+    SetDictionaryValue hostBook, 3, "Main Label", "Zeta second label"
+    SetDictionaryValue hostBook, 3, "Sheet Name", "Zsheet"
+    SetDictionaryValue hostBook, 3, "Main Section", "Section one"
+    SetDictionaryValue hostBook, 3, "Sheet Type", "hlist2D"
+    SetDictionaryValue hostBook, 3, "Control", "text"
+    SetDictionaryValue hostBook, 3, "Status", "active"
+
+    Set checker = SetupErrors.Create(hostBook)
+    checker.Run
+
+    'Read after the run: the sort adds helper columns and the clean removes
+    'them, so the position of the column is taken from the sheet as it reads now.
+    varCol = DictionaryColumn(hostBook, "Variable Name")
+
+    Assert.AreEqual "zeta_variable", CStr(dictSheet.Cells(DICT_HEADER_ROW + 1, varCol).Value), _
+                    "The dictionary check should leave the first sheet of the dictionary in front"
+    Assert.AreEqual "zeta_second", CStr(dictSheet.Cells(DICT_HEADER_ROW + 2, varCol).Value), _
+                    "The dictionary check should group the rows of one sheet together"
+    Assert.AreEqual "alpha_variable", CStr(dictSheet.Cells(thirdRow, varCol).Value), _
+                    "The dictionary check should not order the dictionary on sheet name alone"
+
+Cleanup:
+    Set checker = Nothing
+    DeleteWorkbook hostBook
+    Exit Sub
+
+Fail:
+    CustomTestLogFailure Assert, "TestDictionaryCheckSortsThroughTheDictionary", Err.Number, Err.Description
+    Resume Cleanup
+End Sub
+
+'@TestMethod("SetupErrors")
 Public Sub TestChoicesChecksReportAllMessages()
     CustomTestSetTitles Assert, "SetupErrors", "TestChoicesChecksReportAllMessages"
     On Error GoTo Fail

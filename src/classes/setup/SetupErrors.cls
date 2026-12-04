@@ -880,7 +880,8 @@ Private Sub CheckDictionary()
     'it: it moves rows, and arrays taken before it would point at rows that no
     'longer exist.
     csTab.RemoveRows includeIds:=False
-    csTab.Sort "Sheet Name"
+    'The sort is done with the dictionary
+    this.dictionary.Sort
 
     Set varRng = csTab.DataRange("Variable Name", strictSearch:=True)
 
