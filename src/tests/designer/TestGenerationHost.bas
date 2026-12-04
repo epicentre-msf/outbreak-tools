@@ -4,7 +4,7 @@ Attribute VB_Description = "Unit tests for the GenerationHost class"
 Option Explicit
 
 '@Folder("CustomTests.Designer")
-'@ModuleDescription("Validates GenerationHost: the path read off the designer flag and the choice, the file-name rules, Run in place on a step that answers and on one that raises, and on Windows the hidden instance: its start, the copy opened read-write, Run across the processes, the instance gone, and ReleaseInstance from a call and from the drop of the object.")
+'@ModuleDescription("Validates GenerationHost: the path read off the designer flag and the choice, the file-name rules, Run in place on a step that answers and on one that raises, and on Windows the hidden instance: its start, the copy opened read-write, Run across the processes and the alerts of this Excel it puts back, the instance gone, and ReleaseInstance from a call and from the drop of the object.")
 '@IgnoreModule UnrecognizedAnnotation, SuperfluousAnnotationArgument, ExcelMemberMayReturnNothing, UseMeaningfulName
 
 '@description
@@ -736,6 +736,49 @@ Public Sub TestRunInTheInstanceAnswersTheStep()
     Exit Sub
 Fail:
     CustomTestLogFailure Assert, "TestRunInTheInstanceAnswersTheStep", Err.Number, Err.Description
+End Sub
+
+'@TestMethod("GenerationHost.Instance")
+Public Sub TestRunPutsTheAlertsOfThisExcelBack()
+    CustomTestSetTitles Assert, "GenerationHost", "TestRunPutsTheAlertsOfThisExcelBack"
+    On Error GoTo Fail
+
+    If Not InstancePathAvailable() Then
+        Assert.IsTrue True, "The instance path exists on Windows alone; nothing to check here."
+        Exit Sub
+    End If
+
+    'Arrange: BusyApp leaves the alerts off, so each case sets them itself
+    Dim before As Long
+    before = ExcelProcessCount()
+
+    Set heldHost = GenerationHost.Create(ThisWorkbook, HostPathInstance)
+    heldHost.Acquire
+    heldHost.OpenDesignerCopy CopyFolder()
+
+    'Act and assert: alerts found on come back on, after a step that answers
+    'and after a step the copy does not carry, which leaves Run through its
+    'failure path
+    Application.DisplayAlerts = True
+    heldHost.Run STEP_OK
+    Assert.IsTrue Application.DisplayAlerts, _
+                  "Run should put the alerts of this Excel back on after a step that answers."
+    heldHost.Run STEP_MISSING
+    Assert.IsTrue Application.DisplayAlerts, _
+                  "Run should put the alerts of this Excel back on after a call that raised."
+
+    'Act and assert: alerts found off stay off
+    Application.DisplayAlerts = False
+    heldHost.Run STEP_OK
+    Assert.IsFalse Application.DisplayAlerts, _
+                   "Run should leave the alerts of this Excel off when it found them off."
+
+    Assert.AreEqual "OK", heldHost.ReleaseInstance(), "ReleaseInstance should answer OK."
+    Assert.AreEqual before, WaitForProcessCount(before), "ReleaseInstance should quit the instance."
+
+    Exit Sub
+Fail:
+    CustomTestLogFailure Assert, "TestRunPutsTheAlertsOfThisExcelBack", Err.Number, Err.Description
 End Sub
 
 '@TestMethod("GenerationHost.LastAnswer")

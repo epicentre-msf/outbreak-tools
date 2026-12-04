@@ -736,6 +736,7 @@ Public Function Run(ByVal stepName As String, ParamArray arguments() As Variant)
     Dim answer As Variant
     Dim argumentCount As Long
     Dim stepLabel As String
+    Dim visibleAlerts As Boolean
 
     RequireCopy "Run"
     this.lastStep = stepName
@@ -758,6 +759,11 @@ Public Function Run(ByVal stepName As String, ParamArray arguments() As Variant)
     Else
         stepLabel = StepLabelOf(stepName)
     End If
+
+    'With its alerts on, this Excel raises "waiting for another application
+    'to complete an OLE action" over a step that outlasts the COM timeout.
+    visibleAlerts = this.designerBook.Application.DisplayAlerts
+    If Not this.inPlace Then this.designerBook.Application.DisplayAlerts = False
 
     'The handler is armed before the first call on the copy: reading its
     'name is already a call across the processes, and on an instance gone
@@ -784,6 +790,8 @@ Public Function Run(ByVal stepName As String, ParamArray arguments() As Variant)
     End Select
     On Error GoTo 0
 
+    this.designerBook.Application.DisplayAlerts = visibleAlerts
+
     'A Sub answers Empty; a step answers its outcome text
     If IsEmpty(answer) Or IsNull(answer) Then
         Run = vbNullString
@@ -794,6 +802,7 @@ Public Function Run(ByVal stepName As String, ParamArray arguments() As Variant)
 
 RunFail:
     Run = FailureOutcome(Err.Number, Err.Source, Err.Description, stepLabel)
+    this.designerBook.Application.DisplayAlerts = visibleAlerts
 End Function
 
 '@label:paint-instance
