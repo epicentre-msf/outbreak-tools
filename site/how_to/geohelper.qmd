@@ -7,7 +7,7 @@ categories:
 
 The Geohelper icon in the linelist ribbon helps users enter geographic data into the patient data sheet. Instead of selecting locations manually from the Admin1 to Admin4 drop-down menus, users can select all the administrative levels in one go, and the information is filled in automatically.
 
-The Geohelper is also useful when location information is incomplete. If a user only has the Admin1 or the Admin4 of a patient, for example, the Geohelper provides the missing levels. To do this, use the Search tab in the Geohelper window.
+The Geohelper is also useful when location information is incomplete. If a user only has the Admin1 or the Admin4 of a patient let say, the Geohelper provides the missing levels. To do this, use the Search tab in the Geohelper window.
 
 Before you start, make sure the geobase has been imported into the linelist. Then follow the steps below.
 

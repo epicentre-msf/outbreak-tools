@@ -10,9 +10,11 @@ categories:
 
 In OutbreakTools, there are several visibility status, which can be modified using a button in the [OutbreakTools Menu](../reference/ribbons_linelist.qmd):
 
-- **mandatory**: the columns cannot be hidden using the Show/Hide 
-- **hiden**: the columns are internal and cannot be shows using the Show/Hide
-- **optional**: the linelist user can decide to show or hide the variable based on their needs.
+- **Mandatory**: variables cannot be hidden with the Show/Hide
+
+- **Shown**: variables are currently visible but can be hidden by ticking "Hide" on the right
+
+- **Hide**: variables are currently hidden but can be made visible by ticking "Show" on the right
 
 These linelist status are derived from the **setup file** [status property](../reference/dictionary_sheet.qmd#sec-visibility-status).
 
@@ -21,7 +23,7 @@ These linelist status are derived from the **setup file** [status property](../r
 
 Clicking on the "Show/hide variables" button opens a window listing all the variables in the current sheet. 
 
-![OutbreakTools tab in the created linelist](../reference/images/img-012-ll-show-hide.png){fig-align="center"}
+![OutbreakTools tab in the created linelist](../images/img-show-hide-variables.png){fig-align="center"}
 
 
 The *optional, hidden* variables in the **setup file** appear as *Hidden* by default. However, the user can change the status by choosing *Show*, in which case the column will become visible.
