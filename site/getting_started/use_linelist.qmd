@@ -22,7 +22,7 @@ OutbreakTools (OBT) linelist are linelist created using the OBT solution. They a
     a)	Go to the [Geoapp](https://reports.msf.net/secure/app/outbreak-tools-geoapp) and download the geo-base for the area of interest (it can be cross-border).  
     b)	In the linelist, go to the [OutbreakTools menu](../reference/ribbons_linelist.qmd) and click on the ["Import geobase" button](../reference/ribbons_linelist.qmd#sec-import-geobase)  
   
-![Prepare geo data](../getting_started/images/img-006-geobase-process.png){fig-align="center"}
+![Prepare geo data](../getting_started/images/img-007-geobase-process.png){fig-align="center"}
 
 3.	Set up the day of the week: "Week start" button in the [OutbreakTools menu](../reference/ribbons_linelist.qmd)
 
