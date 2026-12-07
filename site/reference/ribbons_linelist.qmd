@@ -308,7 +308,7 @@ Select the options and click on “Export"; a window pops-up asking where to sav
 
 ### Export another linelist
 
-This is a button within the "export for migration" pop up window that allows you to export a linelist other than the one generated for migration. This makes it easier to migrate broken linelists in the field by allowing the data to be exported into a new empty linelist.
+This is a check box within the "export for migration" pop up window that allows you to export a linelist other than the one generated for migration. This makes it easier to migrate broken linelists by allowing the data to be exported into a new empty linelist.
 
 ![Export another linelist button](../images/img-export-linelist.png){fig-align="center"}
 
