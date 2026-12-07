@@ -257,18 +257,21 @@ Important&nbsp;1: About breaking changes
 <ol type="1">
 <li><p>Clear data filters</p></li>
 <li><p>Go to the <a href="../reference/ribbons_linelist.html#sec-linelist-advanced">OutbreakTools menu</a> of this setup file and click on the button “Export for migration”.</p></li>
-<li><p>Tick all the boxes you want (usually, “All data” + “Geobase”). This will create three files in the folder of your choice:</p>
+<li><p>Tick all the boxes you want (“All data”,“Geobase”,“Geobase history”). This will create three files in the folder of your choice:</p>
 <ol type="a">
 <li>A file containing the data</li>
 <li>A file containing the geobase <em>and the geobase history</em></li>
 <li>Optionaly, a file containing <em>uniquely the geobase history</em>, which we will ignore now.</li>
 </ol></li>
-<li><p>Open a new, emtpy linelist file</p></li>
+</ol>
+<p>In addition, to the boxes to be checked, “the export another linelist” helps you to export a linelist other than the one generated for migration.Use it to migrate a broken linelist into a new empty linelist.</p>
+<ol start="4" type="1">
+<li><p>Open a new, empty linelist file</p></li>
 <li><p>Go to the <a href="../reference/ribbons_linelist.html#sec-import-data">import section of the OutbreakTools menu</a>. Use the “Import data” button to import the data export file, and the “Import geobase” button to import the geobase files (which contains the history, if an history existed).</p></li>
 </ol>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><img src="../reference/images/img-013-ll-export-migration.png" class="img-fluid figure-img"></p>
+<p><img src="../images/img-export-for-migration.png" class="img-fluid figure-img"></p>
 <figcaption>Export for migration</figcaption>
 </figure>
 </div>
